@@ -44,7 +44,9 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
     super.dispose();
   }
 
-  Future<Database> get _db async => BaseDatos.instance.database;
+  Future<Database> get _db async {
+    return BaseDatos.instance.database;
+  }
 
   Future<void> _cargarDatos() async {
     if (mounted) {
@@ -56,7 +58,15 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
 
       final usuarios = await db.query('usuarios', orderBy: 'id DESC');
 
-      final publicaciones = await db.query('publicaciones', orderBy: 'id DESC');
+      final publicaciones = await db.rawQuery('''
+        SELECT
+          p.*,
+          u.nombre AS propietario_nombre,
+          u.correo AS propietario_correo
+        FROM publicaciones p
+        LEFT JOIN usuarios u ON u.id = p.usuario_id
+        ORDER BY p.id DESC
+      ''');
 
       final categorias = await db.query('categorias', orderBy: 'nombre ASC');
 
@@ -64,17 +74,21 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
         'SELECT COUNT(*) AS total FROM usuarios',
       );
 
-      final usuariosActivos = await db.rawQuery(
-        'SELECT COUNT(*) AS total FROM usuarios WHERE activo = 1',
-      );
+      final usuariosActivos = await db.rawQuery('''
+        SELECT COUNT(*) AS total
+        FROM usuarios
+        WHERE activo = 1
+        ''');
 
       final totalPublicaciones = await db.rawQuery(
         'SELECT COUNT(*) AS total FROM publicaciones',
       );
 
-      final publicacionesActivas = await db.rawQuery(
-        "SELECT COUNT(*) AS total FROM publicaciones WHERE estado_publicacion = 'activa'",
-      );
+      final publicacionesActivas = await db.rawQuery('''
+        SELECT COUNT(*) AS total
+        FROM publicaciones
+        WHERE estado_publicacion = 'activa'
+        ''');
 
       if (!mounted) return;
 
@@ -83,33 +97,41 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
         _publicaciones = publicaciones;
         _categorias = categorias;
 
-        _totalUsuarios = (totalUsuarios.first['total'] as int?) ?? 0;
-
-        _usuariosActivos = (usuariosActivos.first['total'] as int?) ?? 0;
-
-        _totalPublicaciones = (totalPublicaciones.first['total'] as int?) ?? 0;
-
-        _publicacionesActivas =
-            (publicacionesActivas.first['total'] as int?) ?? 0;
-
+        _totalUsuarios = _obtenerTotal(totalUsuarios);
+        _usuariosActivos = _obtenerTotal(usuariosActivos);
+        _totalPublicaciones = _obtenerTotal(totalPublicaciones);
+        _publicacionesActivas = _obtenerTotal(publicacionesActivas);
         _totalCategorias = categorias.length;
+
         _cargando = false;
       });
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
+
       setState(() => _cargando = false);
-      _mensaje('Error al cargar los datos: $e');
+
+      _mensaje('Error al cargar los datos: $error');
     }
+  }
+
+  int _obtenerTotal(List<Map<String, Object?>> resultado) {
+    if (resultado.isEmpty) return 0;
+
+    final valor = resultado.first['total'];
+
+    return valor is num ? valor.toInt() : 0;
   }
 
   Future<void> _cerrarSesion() async {
     final confirmar = await _confirmar(
-      'Cerrar sesión',
-      '¿Deseas salir del panel de administración?',
+      titulo: 'Cerrar sesión',
+      mensaje: '¿Deseas salir del panel de administración?',
     );
+
     if (!confirmar) return;
 
     await UsuarioService.instance.cerrarSesion();
+
     Sesion.usuarioId = null;
     Sesion.nombre = 'Nombre de usuario';
     Sesion.correo = '';
@@ -117,6 +139,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
     Sesion.rol = RolUsuario.usuario;
 
     if (!mounted) return;
+
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,
@@ -129,95 +152,119 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
     final municipio = TextEditingController();
     final password = TextEditingController();
     final confirmarPassword = TextEditingController();
+
     final formKey = GlobalKey<FormState>();
-    var ocultarPassword = true;
+
+    bool ocultarPassword = true;
 
     final guardar = await showDialog<bool>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Registrar administrador'),
-          content: SizedBox(
-            width: 430,
-            child: Form(
-              key: formKey,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _campoAdministrador(nombre, 'Nombre completo'),
-                    _campoAdministrador(
-                      correo,
-                      'Correo electrónico',
-                      tipo: TextInputType.emailAddress,
-                    ),
-                    _campoAdministrador(municipio, 'Municipio'),
-                    _campoAdministrador(
-                      password,
-                      'Contraseña',
-                      ocultar: ocultarPassword,
-                      sufijo: IconButton(
-                        onPressed: () => setDialogState(
-                          () => ocultarPassword = !ocultarPassword,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Registrar administrador'),
+              content: SizedBox(
+                width: 430,
+                child: Form(
+                  key: formKey,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _campoAdministrador(
+                          controller: nombre,
+                          etiqueta: 'Nombre completo',
                         ),
-                        icon: Icon(
-                          ocultarPassword
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
+                        _campoAdministrador(
+                          controller: correo,
+                          etiqueta: 'Correo electrónico',
+                          tipo: TextInputType.emailAddress,
                         ),
-                      ),
+                        _campoAdministrador(
+                          controller: municipio,
+                          etiqueta: 'Municipio',
+                        ),
+                        _campoAdministrador(
+                          controller: password,
+                          etiqueta: 'Contraseña',
+                          ocultar: ocultarPassword,
+                          sufijo: IconButton(
+                            onPressed: () {
+                              setDialogState(() {
+                                ocultarPassword = !ocultarPassword;
+                              });
+                            },
+                            icon: Icon(
+                              ocultarPassword
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
+                          ),
+                        ),
+                        _campoAdministrador(
+                          controller: confirmarPassword,
+                          etiqueta: 'Confirmar contraseña',
+                          ocultar: ocultarPassword,
+                        ),
+                      ],
                     ),
-                    _campoAdministrador(
-                      confirmarPassword,
-                      'Confirmar contraseña',
-                      ocultar: ocultarPassword,
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: DaleColores.verdeBosque,
-              ),
-              onPressed: () {
-                if (!formKey.currentState!.validate()) return;
-                if (password.text != confirmarPassword.text) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Las contraseñas no coinciden.'),
-                    ),
-                  );
-                  return;
-                }
-                Navigator.pop(context, true);
-              },
-              child: const Text('Registrar'),
-            ),
-          ],
-        ),
-      ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext, false);
+                  },
+                  child: const Text('Cancelar'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: DaleColores.verdeBosque,
+                  ),
+                  onPressed: () {
+                    if (!(formKey.currentState?.validate() ?? false)) {
+                      return;
+                    }
+
+                    if (password.text != confirmarPassword.text) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Las contraseñas no coinciden.'),
+                        ),
+                      );
+                      return;
+                    }
+
+                    Navigator.pop(dialogContext, true);
+                  },
+                  child: const Text('Registrar'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
 
     if (guardar == true) {
       try {
         await UsuarioService.instance.registrarAdministrador(
-          nombre: nombre.text,
-          correo: correo.text,
+          nombre: nombre.text.trim(),
+          correo: correo.text.trim(),
           password: password.text,
-          municipio: municipio.text,
+          municipio: municipio.text.trim(),
         );
-        if (mounted) _mensaje('Administrador registrado correctamente.');
-        await _cargarDatos();
-      } catch (e) {
+
         if (mounted) {
-          _mensaje(e.toString().replaceFirst('Exception: ', ''));
+          _mensaje('Administrador registrado correctamente.');
+        }
+
+        await _cargarDatos();
+      } catch (error) {
+        if (mounted) {
+          _mensaje(error.toString().replaceFirst('Exception: ', ''));
         }
       }
     }
@@ -229,9 +276,9 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
     confirmarPassword.dispose();
   }
 
-  Widget _campoAdministrador(
-    TextEditingController controller,
-    String etiqueta, {
+  Widget _campoAdministrador({
+    required TextEditingController controller,
+    required String etiqueta,
     TextInputType tipo = TextInputType.text,
     bool ocultar = false,
     Widget? sufijo,
@@ -243,12 +290,21 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
         keyboardType: tipo,
         obscureText: ocultar,
         validator: (valor) {
-          if (valor == null || valor.trim().isEmpty) {
+          final texto = valor?.trim() ?? '';
+
+          if (texto.isEmpty) {
             return 'Este campo es obligatorio.';
           }
-          if (ocultar && valor.length < 8) {
+
+          if (etiqueta == 'Correo electrónico' &&
+              (!texto.contains('@') || !texto.contains('.'))) {
+            return 'Ingresa un correo válido.';
+          }
+
+          if (etiqueta.contains('Contraseña') && texto.length < 8) {
             return 'Usa por lo menos 8 caracteres.';
           }
+
           return null;
         },
         decoration: InputDecoration(
@@ -263,54 +319,83 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
   }
 
   void _mensaje(String mensaje) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(mensaje)));
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(mensaje), behavior: SnackBarBehavior.floating),
+    );
   }
 
-  Future<bool> _confirmar(String titulo, String mensaje) async {
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(titulo),
-            content: Text(mensaje),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancelar'),
+  Future<bool> _confirmar({
+    required String titulo,
+    required String mensaje,
+    String textoConfirmar = 'Confirmar',
+  }) async {
+    final resultado = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(titulo),
+          content: Text(mensaje),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: DaleColores.verdeBosque,
               ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Confirmar'),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
+              child: Text(textoConfirmar),
+            ),
+          ],
+        );
+      },
+    );
+
+    return resultado ?? false;
   }
 
   List<Map<String, dynamic>> get _usuariosFiltrados {
-    return _usuarios.where((u) {
-      final texto = _filtro.toLowerCase();
-      return (u['nombre'] ?? '').toString().toLowerCase().contains(texto) ||
-          (u['correo'] ?? '').toString().toLowerCase().contains(texto);
+    final texto = _filtro.trim().toLowerCase();
+
+    return _usuarios.where((usuario) {
+      return _contiene(usuario['nombre'], texto) ||
+          _contiene(usuario['correo'], texto) ||
+          _contiene(usuario['municipio'], texto) ||
+          _contiene(usuario['rol'], texto);
     }).toList();
   }
 
   List<Map<String, dynamic>> get _publicacionesFiltradas {
-    return _publicaciones.where((p) {
-      final texto = _filtro.toLowerCase();
-      return (p['titulo'] ?? '').toString().toLowerCase().contains(texto) ||
-          (p['categoria'] ?? '').toString().toLowerCase().contains(texto) ||
-          (p['marca'] ?? '').toString().toLowerCase().contains(texto);
+    final texto = _filtro.trim().toLowerCase();
+
+    return _publicaciones.where((publicacion) {
+      return _contiene(publicacion['titulo'], texto) ||
+          _contiene(publicacion['categoria'], texto) ||
+          _contiene(publicacion['marca'], texto) ||
+          _contiene(publicacion['propietario_nombre'], texto) ||
+          _contiene(publicacion['estado_publicacion'], texto);
     }).toList();
   }
 
   List<Map<String, dynamic>> get _categoriasFiltradas {
-    return _categorias.where((c) {
-      return (c['nombre'] ?? '').toString().toLowerCase().contains(
-        _filtro.toLowerCase(),
-      );
+    final texto = _filtro.trim().toLowerCase();
+
+    return _categorias.where((categoria) {
+      return _contiene(categoria['nombre'], texto);
     }).toList();
+  }
+
+  bool _contiene(Object? valor, String busqueda) {
+    if (busqueda.isEmpty) return true;
+
+    return (valor?.toString() ?? '').toLowerCase().contains(busqueda);
   }
 
   @override
@@ -320,6 +405,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
       appBar: AppBar(
         title: const Text(
           'Panel de administración',
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         backgroundColor: DaleColores.verdeBosque,
@@ -333,7 +419,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
           IconButton(
             tooltip: 'Actualizar',
             onPressed: _cargarDatos,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
           ),
           IconButton(
             tooltip: 'Cerrar sesión',
@@ -347,8 +433,10 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
               child: CircularProgressIndicator(color: DaleColores.verdeBosque),
             )
           : RefreshIndicator(
+              color: DaleColores.verdeBosque,
               onRefresh: _cargarDatos,
               child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
                 children: [
                   _encabezado(),
@@ -359,6 +447,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
                   const SizedBox(height: 16),
                   if (_seccion != 0) _buscador(),
                   _contenidoSeccion(),
+                  const SizedBox(height: 30),
                 ],
               ),
             ),
@@ -395,7 +484,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
               SizedBox(height: 5),
               Text(
                 'Administra los usuarios, publicaciones y categorías de Dale la Vuelta.',
-                style: TextStyle(color: Colors.white70),
+                style: TextStyle(color: Colors.white70, height: 1.4),
               ),
             ],
           ),
@@ -410,7 +499,11 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
       children: [
         const Text(
           'Resumen general',
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+            color: DaleColores.carbon,
+          ),
         ),
         const SizedBox(height: 12),
         GridView.count(
@@ -419,37 +512,37 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
           physics: const NeverScrollableScrollPhysics(),
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,
-          childAspectRatio: 1.25,
+          childAspectRatio: 1.18,
           children: [
             _tarjetaResumen(
-              'Usuarios',
-              '$_totalUsuarios',
-              Icons.people,
-              DaleColores.verdeClaro,
+              titulo: 'Usuarios',
+              cantidad: _totalUsuarios,
+              icono: Icons.people_rounded,
+              color: DaleColores.verdeClaro,
             ),
             _tarjetaResumen(
-              'Usuarios activos',
-              '$_usuariosActivos',
-              Icons.person,
-              DaleColores.verdeBosque,
+              titulo: 'Usuarios activos',
+              cantidad: _usuariosActivos,
+              icono: Icons.person_rounded,
+              color: DaleColores.verdeBosque,
             ),
             _tarjetaResumen(
-              'Publicaciones',
-              '$_totalPublicaciones',
-              Icons.inventory_2,
-              DaleColores.ambar,
+              titulo: 'Publicaciones',
+              cantidad: _totalPublicaciones,
+              icono: Icons.inventory_2_rounded,
+              color: DaleColores.ambar,
             ),
             _tarjetaResumen(
-              'Publicaciones activas',
-              '$_publicacionesActivas',
-              Icons.check_circle,
-              DaleColores.verdeClaro,
+              titulo: 'Publicaciones activas',
+              cantidad: _publicacionesActivas,
+              icono: Icons.check_circle_rounded,
+              color: DaleColores.verdeClaro,
             ),
             _tarjetaResumen(
-              'Categorías',
-              '$_totalCategorias',
-              Icons.category,
-              DaleColores.verdeLima,
+              titulo: 'Categorías',
+              cantidad: _totalCategorias,
+              icono: Icons.category_rounded,
+              color: DaleColores.verdeLima,
             ),
           ],
         ),
@@ -457,12 +550,12 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
     );
   }
 
-  Widget _tarjetaResumen(
-    String titulo,
-    String cantidad,
-    IconData icono,
-    Color color,
-  ) {
+  Widget _tarjetaResumen({
+    required String titulo,
+    required int cantidad,
+    required IconData icono,
+    required Color color,
+  }) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -484,11 +577,18 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
           Icon(icono, color: color, size: 25),
           const SizedBox(height: 8),
           Text(
-            cantidad,
-            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+            '$cantidad',
+            style: const TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
+              color: DaleColores.carbon,
+            ),
           ),
+          const SizedBox(height: 2),
           Text(
             titulo,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 12, color: DaleColores.grisMusgo),
           ),
         ],
@@ -497,40 +597,42 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
   }
 
   Widget _navegacion() {
-    final opciones = [
-      ('Resumen', Icons.dashboard),
-      ('Usuarios', Icons.people),
-      ('Publicaciones', Icons.inventory_2),
-      ('Categorías', Icons.category),
+    const opciones = [
+      ('Resumen', Icons.dashboard_rounded),
+      ('Usuarios', Icons.people_rounded),
+      ('Publicaciones', Icons.inventory_2_rounded),
+      ('Categorías', Icons.category_rounded),
     ];
 
     return Wrap(
       spacing: 8,
       runSpacing: 8,
-      children: List.generate(opciones.length, (i) {
+      children: List.generate(opciones.length, (indice) {
+        final seleccionado = _seccion == indice;
+
         return ChoiceChip(
-          selected: _seccion == i,
+          selected: seleccionado,
           selectedColor: DaleColores.verdeBosque,
           backgroundColor: DaleColores.blanco,
           side: BorderSide(
-            color: _seccion == i ? DaleColores.verdeBosque : DaleColores.borde,
+            color: seleccionado ? DaleColores.verdeBosque : DaleColores.borde,
           ),
           labelStyle: TextStyle(
-            color: _seccion == i ? Colors.white : DaleColores.carbon,
+            color: seleccionado ? Colors.white : DaleColores.carbon,
             fontWeight: FontWeight.w600,
           ),
           checkmarkColor: Colors.white,
           label: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(opciones[i].$2, size: 17),
+              Icon(opciones[indice].$2, size: 17),
               const SizedBox(width: 5),
-              Text(opciones[i].$1),
+              Text(opciones[indice].$1),
             ],
           ),
           onSelected: (_) {
             setState(() {
-              _seccion = i;
+              _seccion = indice;
               _filtro = '';
               _busqueda.clear();
             });
@@ -545,10 +647,15 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
       padding: const EdgeInsets.only(bottom: 16),
       child: TextField(
         controller: _busqueda,
-        onChanged: (valor) => setState(() => _filtro = valor),
+        onChanged: (valor) {
+          setState(() => _filtro = valor);
+        },
         decoration: InputDecoration(
           hintText: 'Buscar...',
-          prefixIcon: const Icon(Icons.search, color: DaleColores.verdeBosque),
+          prefixIcon: const Icon(
+            Icons.search_rounded,
+            color: DaleColores.verdeBosque,
+          ),
           filled: true,
           fillColor: DaleColores.blanco,
           border: OutlineInputBorder(
@@ -585,67 +692,94 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
   }
 
   Widget _actividadResumen() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: DaleColores.blanco,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: DaleColores.borde),
-      ),
+    return _contenedorSeccion(
       child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Administración del sistema',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              color: DaleColores.carbon,
+            ),
           ),
           SizedBox(height: 10),
           Text('Selecciona una sección para administrar sus registros.'),
           SizedBox(height: 12),
           Text('• Usuarios: editar, activar, desactivar y eliminar.'),
-          Text('• Publicaciones: editar y eliminar.'),
+          Text('• Publicaciones: consultar y eliminar cuando sea necesario.'),
           Text('• Categorías: agregar, editar, activar y eliminar.'),
+          SizedBox(height: 12),
+          Text(
+            'Los propietarios administran el estado de sus publicaciones y los acuerdos se realizan mediante el chat.',
+            style: TextStyle(color: DaleColores.grisMusgo, height: 1.4),
+          ),
         ],
       ),
     );
   }
 
   Widget _listaUsuarios() {
-    if (_usuariosFiltrados.isEmpty) {
+    final usuarios = _usuariosFiltrados;
+
+    if (usuarios.isEmpty) {
       return _vacio('No se encontraron usuarios.');
     }
 
     return Column(
-      children: _usuariosFiltrados.map((usuario) {
+      children: usuarios.map((usuario) {
         final activo = usuario['activo'] == 1;
-        final esActual = usuario['id'] == Sesion.usuarioId;
+        final esUsuarioActual = usuario['id'] == Sesion.usuarioId;
+
+        final nombre = usuario['nombre']?.toString() ?? 'Sin nombre';
+        final correo = usuario['correo']?.toString() ?? 'Sin correo';
+        final municipio = usuario['municipio']?.toString() ?? 'Sin municipio';
+        final rol = usuario['rol']?.toString() ?? 'usuario';
 
         return _tarjetaRegistro(
-          titulo: usuario['nombre']?.toString() ?? '',
-          subtitulo:
-              '${usuario['correo']}\n${usuario['municipio']} · ${usuario['rol']}',
-          icono: Icons.person,
+          icono: rol == 'administrador'
+              ? Icons.admin_panel_settings_rounded
+              : Icons.person_rounded,
+          titulo: nombre,
+          subtitulo: '$correo\n$municipio · ${_nombreRol(rol)}',
           estado: activo ? 'Activo' : 'Inactivo',
-          colorEstado: activo ? DaleColores.verdeBosque : Colors.red,
+          colorEstado: activo ? DaleColores.verdeBosque : DaleColores.grisMusgo,
           acciones: [
             IconButton(
-              tooltip: 'Editar',
-              onPressed: () => _editarUsuario(usuario),
-              icon: const Icon(Icons.edit, color: DaleColores.verdeBosque),
-            ),
-            IconButton(
-              tooltip: activo ? 'Desactivar' : 'Activar',
-              onPressed: esActual ? null : () => _cambiarEstadoUsuario(usuario),
-              icon: Icon(
-                activo ? Icons.block : Icons.check_circle,
-                color: activo ? DaleColores.ambar : DaleColores.verdeBosque,
+              tooltip: 'Editar usuario',
+              onPressed: () {
+                _editarUsuario(usuario);
+              },
+              icon: const Icon(
+                Icons.edit_rounded,
+                color: DaleColores.verdeBosque,
               ),
             ),
-            IconButton(
-              tooltip: 'Eliminar',
-              onPressed: esActual ? null : () => _eliminarUsuario(usuario),
-              icon: const Icon(Icons.delete, color: Colors.red),
-            ),
+            if (!esUsuarioActual)
+              IconButton(
+                tooltip: activo ? 'Desactivar usuario' : 'Activar usuario',
+                onPressed: () {
+                  _cambiarEstadoUsuario(usuario);
+                },
+                icon: Icon(
+                  activo
+                      ? Icons.block_rounded
+                      : Icons.check_circle_outline_rounded,
+                  color: activo ? DaleColores.ambar : DaleColores.verdeBosque,
+                ),
+              ),
+            if (!esUsuarioActual)
+              IconButton(
+                tooltip: 'Eliminar usuario',
+                onPressed: () {
+                  _eliminarUsuario(usuario);
+                },
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Colors.redAccent,
+                ),
+              ),
           ],
         );
       }).toList(),
@@ -653,29 +787,54 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
   }
 
   Widget _listaPublicaciones() {
-    if (_publicacionesFiltradas.isEmpty) {
+    final publicaciones = _publicacionesFiltradas;
+
+    if (publicaciones.isEmpty) {
       return _vacio('No se encontraron publicaciones.');
     }
 
     return Column(
-      children: _publicacionesFiltradas.map((publicacion) {
+      children: publicaciones.map((publicacion) {
+        final titulo = publicacion['titulo']?.toString() ?? 'Sin título';
+        final categoria =
+            publicacion['categoria']?.toString() ?? 'Sin categoría';
+        final propietario =
+            publicacion['propietario_nombre']?.toString() ??
+            'Usuario desconocido';
+        final municipio =
+            publicacion['municipio']?.toString() ?? 'Sin municipio';
+        final estado =
+            publicacion['estado_publicacion']?.toString() ?? 'inactiva';
+
+        final ofreceComprobante =
+            publicacion['ofrece_comprobante'] == 1 ||
+            publicacion['ofrece_comprobante'] == true;
+
+        final descripcion = StringBuffer()
+          ..writeln('Categoría: $categoria')
+          ..writeln('Propietario: $propietario')
+          ..write('Municipio: $municipio');
+
+        if (ofreceComprobante) {
+          descripcion.write('\nComprobante disponible por chat');
+        }
+
         return _tarjetaRegistro(
-          titulo: publicacion['titulo']?.toString() ?? 'Sin título',
-          subtitulo:
-              '${publicacion['categoria']} · \$${publicacion['precio']}\n${publicacion['municipio']}',
-          icono: Icons.inventory_2,
-          estado: publicacion['estado_publicacion']?.toString() ?? '',
-          colorEstado: DaleColores.verdeClaro,
+          icono: Icons.inventory_2_rounded,
+          titulo: titulo,
+          subtitulo: descripcion.toString(),
+          estado: _nombreEstadoPublicacion(estado),
+          colorEstado: _colorEstadoPublicacion(estado),
           acciones: [
             IconButton(
-              tooltip: 'Editar',
-              onPressed: () => _editarPublicacion(publicacion),
-              icon: const Icon(Icons.edit, color: DaleColores.verdeBosque),
-            ),
-            IconButton(
-              tooltip: 'Eliminar',
-              onPressed: () => _eliminarPublicacion(publicacion),
-              icon: const Icon(Icons.delete, color: Colors.red),
+              tooltip: 'Eliminar publicación',
+              onPressed: () {
+                _eliminarPublicacion(publicacion);
+              },
+              icon: const Icon(
+                Icons.delete_outline_rounded,
+                color: Colors.redAccent,
+              ),
             ),
           ],
         );
@@ -684,52 +843,71 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
   }
 
   Widget _listaCategorias() {
+    final categorias = _categoriasFiltradas;
+
     return Column(
       children: [
-        SizedBox(
-          width: double.infinity,
+        Align(
+          alignment: Alignment.centerRight,
           child: FilledButton.icon(
-            onPressed: _agregarCategoria,
-            icon: const Icon(Icons.add),
             style: FilledButton.styleFrom(
               backgroundColor: DaleColores.verdeBosque,
-              foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(48),
             ),
+            onPressed: _agregarCategoria,
+            icon: const Icon(Icons.add_rounded),
             label: const Text('Agregar categoría'),
           ),
         ),
         const SizedBox(height: 12),
-        if (_categoriasFiltradas.isEmpty)
+        if (categorias.isEmpty)
           _vacio('No se encontraron categorías.')
         else
-          ..._categoriasFiltradas.map((categoria) {
+          ...categorias.map((categoria) {
             final activa = categoria['activa'] == 1;
+            final nombre = categoria['nombre']?.toString() ?? 'Sin nombre';
 
             return _tarjetaRegistro(
-              titulo: categoria['nombre'].toString(),
-              subtitulo: 'ID: ${categoria['id']}',
-              icono: Icons.category,
+              icono: Icons.category_rounded,
+              titulo: nombre,
+              subtitulo: 'Categoría de publicaciones',
               estado: activa ? 'Activa' : 'Inactiva',
-              colorEstado: activa ? DaleColores.verdeBosque : Colors.red,
+              colorEstado: activa
+                  ? DaleColores.verdeBosque
+                  : DaleColores.grisMusgo,
               acciones: [
                 IconButton(
-                  tooltip: 'Editar',
-                  onPressed: () => _editarCategoria(categoria),
-                  icon: const Icon(Icons.edit, color: DaleColores.verdeBosque),
-                ),
-                IconButton(
-                  tooltip: activa ? 'Desactivar' : 'Activar',
-                  onPressed: () => _cambiarEstadoCategoria(categoria),
-                  icon: Icon(
-                    activa ? Icons.visibility_off : Icons.visibility,
-                    color: DaleColores.ambar,
+                  tooltip: 'Editar categoría',
+                  onPressed: () {
+                    _editarCategoria(categoria);
+                  },
+                  icon: const Icon(
+                    Icons.edit_rounded,
+                    color: DaleColores.verdeBosque,
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Eliminar',
-                  onPressed: () => _eliminarCategoria(categoria),
-                  icon: const Icon(Icons.delete, color: Colors.red),
+                  tooltip: activa
+                      ? 'Desactivar categoría'
+                      : 'Activar categoría',
+                  onPressed: () {
+                    _cambiarEstadoCategoria(categoria);
+                  },
+                  icon: Icon(
+                    activa
+                        ? Icons.block_rounded
+                        : Icons.check_circle_outline_rounded,
+                    color: activa ? DaleColores.ambar : DaleColores.verdeBosque,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Eliminar categoría',
+                  onPressed: () {
+                    _eliminarCategoria(categoria);
+                  },
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: Colors.redAccent,
+                  ),
                 ),
               ],
             );
@@ -739,62 +917,78 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
   }
 
   Widget _tarjetaRegistro({
+    required IconData icono,
     required String titulo,
     required String subtitulo,
-    required IconData icono,
     required String estado,
     required Color colorEstado,
     required List<Widget> acciones,
   }) {
-    return Card(
+    return Container(
+      width: double.infinity,
       margin: const EdgeInsets.only(bottom: 12),
-      color: DaleColores.blanco,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: DaleColores.borde),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: DaleColores.blanco,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: DaleColores.borde),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor: DaleColores.verdeLima.withValues(alpha: 0.35),
-              child: Icon(icono, color: DaleColores.verdeBosque),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            backgroundColor: DaleColores.verdeLima.withValues(alpha: 0.35),
+            child: Icon(icono, color: DaleColores.verdeBosque),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  titulo,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: DaleColores.carbon,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitulo,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: DaleColores.grisMusgo,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  estado,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colorEstado,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    titulo,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitulo,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: DaleColores.grisMusgo,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    estado,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: colorEstado,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Wrap(spacing: 0, children: acciones),
-          ],
-        ),
+          ),
+          Wrap(spacing: 0, children: acciones),
+        ],
       ),
+    );
+  }
+
+  Widget _contenedorSeccion({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: DaleColores.blanco,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: DaleColores.borde),
+      ),
+      child: child,
     );
   }
 
@@ -809,7 +1003,11 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
       ),
       child: Column(
         children: [
-          const Icon(Icons.search_off, size: 38, color: DaleColores.grisMusgo),
+          const Icon(
+            Icons.search_off_rounded,
+            size: 38,
+            color: DaleColores.grisMusgo,
+          ),
           const SizedBox(height: 10),
           Text(mensaje, textAlign: TextAlign.center),
         ],
@@ -817,98 +1015,185 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
     );
   }
 
+  String _nombreRol(String rol) {
+    switch (rol) {
+      case 'administrador':
+        return 'Administrador';
+      case 'organizacion':
+        return 'Organización';
+      default:
+        return 'Usuario';
+    }
+  }
+
+  String _nombreEstadoPublicacion(String estado) {
+    switch (estado) {
+      case 'activa':
+        return 'Activa';
+      case 'pausada':
+        return 'Pausada';
+      case 'vendida':
+        return 'Vendida';
+      case 'inactiva':
+        return 'Inactiva';
+      default:
+        return estado;
+    }
+  }
+
+  Color _colorEstadoPublicacion(String estado) {
+    switch (estado) {
+      case 'activa':
+        return DaleColores.verdeBosque;
+      case 'pausada':
+        return DaleColores.ambar;
+      case 'vendida':
+        return DaleColores.verdeClaro;
+      default:
+        return DaleColores.grisMusgo;
+    }
+  }
+
   Future<void> _editarUsuario(Map<String, dynamic> usuario) async {
-    final nombre = TextEditingController(text: usuario['nombre']?.toString());
-    final correo = TextEditingController(text: usuario['correo']?.toString());
+    final nombre = TextEditingController(
+      text: usuario['nombre']?.toString() ?? '',
+    );
+    final correo = TextEditingController(
+      text: usuario['correo']?.toString() ?? '',
+    );
     final municipio = TextEditingController(
-      text: usuario['municipio']?.toString(),
+      text: usuario['municipio']?.toString() ?? '',
     );
 
     String rol = usuario['rol']?.toString() ?? 'usuario';
 
-    final resultado = await showDialog<bool>(
+    const roles = ['usuario', 'organizacion', 'administrador'];
+
+    if (!roles.contains(rol)) {
+      rol = 'usuario';
+    }
+
+    final guardar = await showDialog<bool>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Editar usuario'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _campo(nombre, 'Nombre'),
-                _campo(correo, 'Correo electrónico'),
-                _campo(municipio, 'Municipio'),
-                DropdownButtonFormField<String>(
-                  initialValue: rol,
-                  decoration: const InputDecoration(labelText: 'Rol'),
-                  items: const [
-                    DropdownMenuItem(value: 'usuario', child: Text('Usuario')),
-                    DropdownMenuItem(
-                      value: 'organizacion',
-                      child: Text('Organización'),
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Editar usuario'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _campoDialogo(controller: nombre, etiqueta: 'Nombre'),
+                    _campoDialogo(
+                      controller: correo,
+                      etiqueta: 'Correo electrónico',
                     ),
-                    DropdownMenuItem(
-                      value: 'administrador',
-                      child: Text('Administrador'),
+                    _campoDialogo(controller: municipio, etiqueta: 'Municipio'),
+                    DropdownButtonFormField<String>(
+                      initialValue: rol,
+                      decoration: const InputDecoration(
+                        labelText: 'Rol',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'usuario',
+                          child: Text('Usuario'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'organizacion',
+                          child: Text('Organización'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'administrador',
+                          child: Text('Administrador'),
+                        ),
+                      ],
+                      onChanged: (valor) {
+                        if (valor != null) {
+                          setDialogState(() {
+                            rol = valor;
+                          });
+                        }
+                      },
                     ),
                   ],
-                  onChanged: (valor) {
-                    if (valor != null) {
-                      setDialogState(() => rol = valor);
-                    }
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext, false);
                   },
+                  child: const Text('Cancelar'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: DaleColores.verdeBosque,
+                  ),
+                  onPressed: () {
+                    Navigator.pop(dialogContext, true);
+                  },
+                  child: const Text('Guardar'),
                 ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Guardar'),
-            ),
-          ],
-        ),
-      ),
+            );
+          },
+        );
+      },
     );
 
-    if (resultado == true) {
-      try {
-        final db = await _db;
-        final correoLimpio = correo.text.trim().toLowerCase();
+    if (guardar == true) {
+      final nombreLimpio = nombre.text.trim();
+      final correoLimpio = correo.text.trim().toLowerCase();
+      final municipioLimpio = municipio.text.trim();
 
-        final duplicado = await db.query(
-          'usuarios',
-          where: 'correo = ? AND id != ?',
-          whereArgs: [correoLimpio, usuario['id']],
-          limit: 1,
-        );
+      if (nombreLimpio.isEmpty ||
+          correoLimpio.isEmpty ||
+          municipioLimpio.isEmpty) {
+        _mensaje('Completa todos los campos.');
+      } else {
+        try {
+          final db = await _db;
 
-        if (duplicado.isNotEmpty) {
-          _mensaje('Ese correo ya pertenece a otro usuario.');
-        } else {
-          await db.update(
+          final duplicado = await db.query(
             'usuarios',
-            {
-              'nombre': nombre.text.trim(),
-              'correo': correoLimpio,
-              'municipio': municipio.text.trim(),
-              'rol': rol,
-            },
-            where: 'id = ?',
-            whereArgs: [usuario['id']],
+            where: 'correo = ? AND id != ?',
+            whereArgs: [correoLimpio, usuario['id']],
+            limit: 1,
           );
 
-          _mensaje('Usuario actualizado correctamente.');
-        }
-      } catch (e) {
-        _mensaje('No se pudo actualizar el usuario: $e');
-      }
+          if (duplicado.isNotEmpty) {
+            _mensaje('Ese correo ya pertenece a otro usuario.');
+          } else {
+            await db.update(
+              'usuarios',
+              {
+                'nombre': nombreLimpio,
+                'correo': correoLimpio,
+                'municipio': municipioLimpio,
+                'rol': rol,
+              },
+              where: 'id = ?',
+              whereArgs: [usuario['id']],
+            );
 
-      await _cargarDatos();
+            if (usuario['id'] == Sesion.usuarioId) {
+              Sesion.nombre = nombreLimpio;
+              Sesion.correo = correoLimpio;
+              Sesion.municipio = municipioLimpio;
+              Sesion.rol = _rolDesdeTexto(rol);
+            }
+
+            _mensaje('Usuario actualizado correctamente.');
+          }
+        } catch (error) {
+          _mensaje('No se pudo actualizar el usuario: $error');
+        }
+
+        await _cargarDatos();
+      }
     }
 
     nombre.dispose();
@@ -916,12 +1201,23 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
     municipio.dispose();
   }
 
+  RolUsuario _rolDesdeTexto(String rol) {
+    switch (rol) {
+      case 'administrador':
+        return RolUsuario.administrador;
+      case 'organizacion':
+        return RolUsuario.organizacion;
+      default:
+        return RolUsuario.usuario;
+    }
+  }
+
   Future<void> _cambiarEstadoUsuario(Map<String, dynamic> usuario) async {
     final activo = usuario['activo'] == 1;
 
     final confirmar = await _confirmar(
-      activo ? 'Desactivar usuario' : 'Activar usuario',
-      activo
+      titulo: activo ? 'Desactivar usuario' : 'Activar usuario',
+      mensaje: activo
           ? '¿Deseas desactivar esta cuenta?'
           : '¿Deseas activar esta cuenta?',
     );
@@ -930,6 +1226,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
 
     try {
       final db = await _db;
+
       await db.update(
         'usuarios',
         {'activo': activo ? 0 : 1},
@@ -946,240 +1243,49 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
       }
 
       _mensaje('Estado del usuario actualizado.');
+
       await _cargarDatos();
-    } catch (e) {
-      _mensaje('Error al cambiar el estado: $e');
+    } catch (error) {
+      _mensaje('No se pudo cambiar el estado: $error');
     }
   }
 
   Future<void> _eliminarUsuario(Map<String, dynamic> usuario) async {
     final confirmar = await _confirmar(
-      'Eliminar usuario',
-      'Se eliminará la cuenta de ${usuario['nombre']} y sus datos relacionados. ¿Continuar?',
+      titulo: 'Eliminar usuario',
+      mensaje:
+          'Se eliminará la cuenta de ${usuario['nombre']} y todos sus datos relacionados. ¿Deseas continuar?',
+      textoConfirmar: 'Eliminar',
     );
 
     if (!confirmar) return;
 
     try {
       final db = await _db;
+
       await db.delete('usuarios', where: 'id = ?', whereArgs: [usuario['id']]);
 
       _mensaje('Usuario eliminado correctamente.');
-      await _cargarDatos();
-    } catch (e) {
-      _mensaje('No se pudo eliminar el usuario: $e');
-    }
-  }
-
-  Future<void> _editarPublicacion(Map<String, dynamic> publicacion) async {
-    final campos = <String, TextEditingController>{
-      'titulo': TextEditingController(
-        text: publicacion['titulo']?.toString() ?? '',
-      ),
-      'marca': TextEditingController(
-        text: publicacion['marca']?.toString() ?? '',
-      ),
-      'modelo': TextEditingController(
-        text: publicacion['modelo']?.toString() ?? '',
-      ),
-      'anio': TextEditingController(
-        text: publicacion['anio']?.toString() ?? '',
-      ),
-      'talla': TextEditingController(
-        text: publicacion['talla']?.toString() ?? '',
-      ),
-      'estado_producto': TextEditingController(
-        text: publicacion['estado_producto']?.toString() ?? '',
-      ),
-      'descripcion': TextEditingController(
-        text: publicacion['descripcion']?.toString() ?? '',
-      ),
-      'numero_serie': TextEditingController(
-        text: publicacion['numero_serie']?.toString() ?? '',
-      ),
-      'caracteristicas': TextEditingController(
-        text: publicacion['caracteristicas']?.toString() ?? '',
-      ),
-      'precio': TextEditingController(
-        text: publicacion['precio']?.toString() ?? '',
-      ),
-      'colonia': TextEditingController(
-        text: publicacion['colonia']?.toString() ?? '',
-      ),
-      'municipio': TextEditingController(
-        text: publicacion['municipio']?.toString() ?? '',
-      ),
-    };
-
-    String categoria = publicacion['categoria']?.toString() ?? '';
-    String modalidad = publicacion['modalidad']?.toString() ?? '';
-    String estadoPublicacion =
-        publicacion['estado_publicacion']?.toString() ?? 'activa';
-    bool aceptaOfertas = publicacion['acepta_ofertas'] == 1;
-
-    final db = await _db;
-    final categorias = await db.query(
-      'categorias',
-      where: 'activa = 1',
-      orderBy: 'nombre ASC',
-    );
-
-    if (!mounted) return;
-
-    if (categorias.isNotEmpty &&
-        !categorias.any((c) => c['nombre'] == categoria)) {
-      categoria = categorias.first['nombre'].toString();
-    }
-
-    final resultado = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Editar publicación'),
-          content: SizedBox(
-            width: 450,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ...campos.entries.map((entry) {
-                    return _campo(
-                      entry.value,
-                      _etiqueta(entry.key),
-                      multiline:
-                          entry.key == 'descripcion' ||
-                          entry.key == 'caracteristicas',
-                      numero: entry.key == 'precio' || entry.key == 'anio',
-                    );
-                  }),
-                  DropdownButtonFormField<String>(
-                    initialValue:
-                        categorias.any((c) => c['nombre'] == categoria)
-                        ? categoria
-                        : null,
-                    decoration: const InputDecoration(labelText: 'Categoría'),
-                    items: categorias.map((c) {
-                      final nombre = c['nombre'].toString();
-                      return DropdownMenuItem(
-                        value: nombre,
-                        child: Text(nombre),
-                      );
-                    }).toList(),
-                    onChanged: (v) {
-                      if (v != null) {
-                        setDialogState(() => categoria = v);
-                      }
-                    },
-                  ),
-                  _campoSimpleDropdown('Modalidad', modalidad, [
-                    'venta',
-                    'intercambio',
-                    'donacion',
-                  ], (v) => setDialogState(() => modalidad = v)),
-                  _campoSimpleDropdown(
-                    'Estado de publicación',
-                    estadoPublicacion,
-                    ['activa', 'pausada', 'vendida'],
-                    (v) => setDialogState(() => estadoPublicacion = v),
-                  ),
-                  SwitchListTile(
-                    title: const Text('Acepta ofertas'),
-                    value: aceptaOfertas,
-                    onChanged: (v) => setDialogState(() => aceptaOfertas = v),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Guardar'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (resultado == true) {
-      try {
-        final precio = double.tryParse(campos['precio']!.text.trim());
-        final anioTexto = campos['anio']!.text.trim();
-        final anio = anioTexto.isEmpty ? null : int.tryParse(anioTexto);
-
-        if (precio == null || precio < 0) {
-          _mensaje('Ingresa un precio válido.');
-        } else if (anioTexto.isNotEmpty && anio == null) {
-          _mensaje('Ingresa un año válido.');
-        } else if (categoria.isEmpty) {
-          _mensaje('Selecciona una categoría.');
-        } else {
-          final datos = <String, Object?>{
-            for (final entry in campos.entries)
-              if (entry.key != 'precio' && entry.key != 'anio')
-                entry.key: entry.value.text.trim(),
-            'precio': precio,
-            'anio': anio,
-            'categoria': categoria,
-            'modalidad': modalidad,
-            'estado_publicacion': estadoPublicacion,
-            'acepta_ofertas': aceptaOfertas ? 1 : 0,
-          };
-
-          await db.update(
-            'publicaciones',
-            datos,
-            where: 'id = ?',
-            whereArgs: [publicacion['id']],
-          );
-
-          _mensaje('Publicación actualizada correctamente.');
-        }
-      } catch (e) {
-        _mensaje('No se pudo actualizar la publicación: $e');
-      }
 
       await _cargarDatos();
+    } catch (error) {
+      _mensaje('No se pudo eliminar el usuario: $error');
     }
-
-    for (final controller in campos.values) {
-      controller.dispose();
-    }
-  }
-
-  String _etiqueta(String campo) {
-    const etiquetas = {
-      'titulo': 'Título',
-      'marca': 'Marca',
-      'modelo': 'Modelo',
-      'anio': 'Año',
-      'talla': 'Talla',
-      'estado_producto': 'Estado del producto',
-      'descripcion': 'Descripción',
-      'numero_serie': 'Número de serie',
-      'caracteristicas': 'Características',
-      'precio': 'Precio',
-      'colonia': 'Colonia',
-      'municipio': 'Municipio',
-    };
-
-    return etiquetas[campo] ?? campo;
   }
 
   Future<void> _eliminarPublicacion(Map<String, dynamic> publicacion) async {
     final confirmar = await _confirmar(
-      'Eliminar publicación',
-      '¿Deseas eliminar "${publicacion['titulo']}"? También se eliminarán los datos relacionados por las reglas de la base de datos.',
+      titulo: 'Eliminar publicación',
+      mensaje:
+          '¿Deseas eliminar "${publicacion['titulo']}"? También se eliminarán sus imágenes, favoritos, conversaciones y demás datos relacionados.',
+      textoConfirmar: 'Eliminar',
     );
 
     if (!confirmar) return;
 
     try {
       final db = await _db;
+
       await db.delete(
         'publicaciones',
         where: 'id = ?',
@@ -1187,9 +1293,10 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
       );
 
       _mensaje('Publicación eliminada.');
+
       await _cargarDatos();
-    } catch (e) {
-      _mensaje('No se pudo eliminar la publicación: $e');
+    } catch (error) {
+      _mensaje('No se pudo eliminar la publicación: $error');
     }
   }
 
@@ -1198,98 +1305,132 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
 
     final resultado = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Nueva categoría'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            labelText: 'Nombre de la categoría',
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Nueva categoría'),
+          content: TextField(
+            controller: controller,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Nombre de la categoría',
+              border: OutlineInputBorder(),
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Agregar'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+              },
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: DaleColores.verdeBosque,
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext, controller.text.trim());
+              },
+              child: const Text('Agregar'),
+            ),
+          ],
+        );
+      },
     );
 
     controller.dispose();
 
-    if (resultado == null || resultado.isEmpty) return;
+    if (resultado == null || resultado.trim().isEmpty) {
+      return;
+    }
 
     try {
       final db = await _db;
+
       await db.insert('categorias', {
-        'nombre': resultado,
+        'nombre': resultado.trim(),
         'activa': 1,
       }, conflictAlgorithm: ConflictAlgorithm.abort);
 
       _mensaje('Categoría agregada.');
+
       await _cargarDatos();
-    } catch (e) {
-      _mensaje('No se pudo agregar. Comprueba que no exista otra igual.');
+    } catch (_) {
+      _mensaje(
+        'No se pudo agregar. Comprueba que no exista otra categoría con el mismo nombre.',
+      );
     }
   }
 
   Future<void> _editarCategoria(Map<String, dynamic> categoria) async {
     final controller = TextEditingController(
-      text: categoria['nombre'].toString(),
+      text: categoria['nombre']?.toString() ?? '',
     );
 
     final resultado = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Editar categoría'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(labelText: 'Nombre'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Editar categoría'),
+          content: TextField(
+            controller: controller,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Nombre',
+              border: OutlineInputBorder(),
+            ),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+              },
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: DaleColores.verdeBosque,
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext, controller.text.trim());
+              },
+              child: const Text('Guardar'),
+            ),
+          ],
+        );
+      },
     );
 
     controller.dispose();
 
-    if (resultado == null || resultado.isEmpty) return;
+    if (resultado == null || resultado.trim().isEmpty) {
+      return;
+    }
 
     try {
       final db = await _db;
+      final nuevoNombre = resultado.trim();
 
-      await db.transaction((txn) async {
-        await txn.update(
+      await db.transaction((transaction) async {
+        await transaction.update(
           'categorias',
-          {'nombre': resultado},
+          {'nombre': nuevoNombre},
           where: 'id = ?',
           whereArgs: [categoria['id']],
         );
 
-        await txn.update(
+        await transaction.update(
           'publicaciones',
-          {'categoria': resultado},
+          {'categoria': nuevoNombre},
           where: 'categoria = ?',
           whereArgs: [categoria['nombre']],
         );
       });
 
       _mensaje('Categoría actualizada.');
+
       await _cargarDatos();
-    } catch (e) {
-      _mensaje('No se pudo actualizar la categoría: $e');
+    } catch (error) {
+      _mensaje('No se pudo actualizar la categoría: $error');
     }
   }
 
@@ -1297,14 +1438,15 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
     final activa = categoria['activa'] == 1;
 
     final confirmar = await _confirmar(
-      activa ? 'Desactivar categoría' : 'Activar categoría',
-      '¿Deseas cambiar el estado de esta categoría?',
+      titulo: activa ? 'Desactivar categoría' : 'Activar categoría',
+      mensaje: '¿Deseas cambiar el estado de esta categoría?',
     );
 
     if (!confirmar) return;
 
     try {
       final db = await _db;
+
       await db.update(
         'categorias',
         {'activa': activa ? 0 : 1},
@@ -1313,37 +1455,40 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
       );
 
       _mensaje('Estado de categoría actualizado.');
+
       await _cargarDatos();
-    } catch (e) {
-      _mensaje('No se pudo cambiar el estado: $e');
+    } catch (error) {
+      _mensaje('No se pudo cambiar el estado: $error');
     }
   }
 
   Future<void> _eliminarCategoria(Map<String, dynamic> categoria) async {
-    final db = await _db;
-
-    final publicaciones = await db.query(
-      'publicaciones',
-      where: 'categoria = ?',
-      whereArgs: [categoria['nombre']],
-      limit: 1,
-    );
-
-    if (publicaciones.isNotEmpty) {
-      _mensaje(
-        'No puedes eliminar esta categoría porque tiene publicaciones asociadas. Desactívala en su lugar.',
-      );
-      return;
-    }
-
-    final confirmar = await _confirmar(
-      'Eliminar categoría',
-      '¿Deseas eliminar "${categoria['nombre']}"?',
-    );
-
-    if (!confirmar) return;
-
     try {
+      final db = await _db;
+
+      final publicaciones = await db.query(
+        'publicaciones',
+        columns: ['id'],
+        where: 'categoria = ?',
+        whereArgs: [categoria['nombre']],
+        limit: 1,
+      );
+
+      if (publicaciones.isNotEmpty) {
+        _mensaje(
+          'No puedes eliminar esta categoría porque tiene publicaciones asociadas. Puedes desactivarla.',
+        );
+        return;
+      }
+
+      final confirmar = await _confirmar(
+        titulo: 'Eliminar categoría',
+        mensaje: '¿Deseas eliminar "${categoria['nombre']}"?',
+        textoConfirmar: 'Eliminar',
+      );
+
+      if (!confirmar) return;
+
       await db.delete(
         'categorias',
         where: 'id = ?',
@@ -1351,53 +1496,25 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
       );
 
       _mensaje('Categoría eliminada.');
+
       await _cargarDatos();
-    } catch (e) {
-      _mensaje('No se pudo eliminar la categoría: $e');
+    } catch (error) {
+      _mensaje('No se pudo eliminar la categoría: $error');
     }
   }
 
-  Widget _campo(
-    TextEditingController controller,
-    String etiqueta, {
-    bool multiline = false,
-    bool numero = false,
+  Widget _campoDialogo({
+    required TextEditingController controller,
+    required String etiqueta,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: controller,
-        maxLines: multiline ? 3 : 1,
-        keyboardType: numero
-            ? const TextInputType.numberWithOptions(decimal: true)
-            : TextInputType.text,
         decoration: InputDecoration(
           labelText: etiqueta,
           border: const OutlineInputBorder(),
         ),
-      ),
-    );
-  }
-
-  Widget _campoSimpleDropdown(
-    String etiqueta,
-    String valor,
-    List<String> opciones,
-    ValueChanged<String> onChanged,
-  ) {
-    final valorActual = opciones.contains(valor) ? valor : opciones.first;
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: DropdownButtonFormField<String>(
-        initialValue: valorActual,
-        decoration: InputDecoration(labelText: etiqueta),
-        items: opciones.map((opcion) {
-          return DropdownMenuItem(value: opcion, child: Text(opcion));
-        }).toList(),
-        onChanged: (v) {
-          if (v != null) onChanged(v);
-        },
       ),
     );
   }

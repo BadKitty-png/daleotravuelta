@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/sesion.dart';
 import '../services/chat_service.dart';
+import '../services/calificacion_service.dart';
 import '../services/publicacion_service.dart';
 import 'chat_detalle_screen.dart';
 import '../widgets/producto_card.dart';
@@ -37,7 +38,7 @@ class ProductoDetalleScreen extends StatelessWidget {
     if (titulo.contains('silla') || titulo.contains('mueble')) {
       return Icons.chair_alt_rounded;
     }
-    if (titulo.contains('audífonos')) {
+    if (titulo.contains('audÃ­fonos')) {
       return Icons.headphones_rounded;
     }
     if (titulo.contains('uniforme') || titulo.contains('ropa')) {
@@ -51,7 +52,7 @@ class ProductoDetalleScreen extends StatelessWidget {
     if (Sesion.usuarioId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Debes iniciar sesión para contactar al propietario.'),
+          content: Text('Debes iniciar sesiÃ³n para contactar al propietario.'),
         ),
       );
       return;
@@ -61,7 +62,7 @@ class ProductoDetalleScreen extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Esta publicación todavía no está vinculada a un usuario.',
+            'Esta publicaciÃ³n todavÃ­a no estÃ¡ vinculada a un usuario.',
           ),
         ),
       );
@@ -72,7 +73,7 @@ class ProductoDetalleScreen extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Esta es tu publicación. No puedes contactarte contigo mismo.',
+            'Esta es tu publicaciÃ³n. No puedes contactarte contigo mismo.',
           ),
         ),
       );
@@ -199,7 +200,7 @@ class ProductoDetalleScreen extends StatelessWidget {
                 const SizedBox(height: 20),
 
                 const Text(
-                  'Descripción',
+                  'DescripciÃ³n',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
@@ -222,7 +223,7 @@ class ProductoDetalleScreen extends StatelessWidget {
                 const SizedBox(height: 22),
 
                 const Text(
-                  'Información del producto',
+                  'InformaciÃ³n del producto',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
@@ -232,25 +233,25 @@ class ProductoDetalleScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
 
-                _informacionCard(
-                  icono: Icons.verified_outlined,
-                  titulo: 'Evidencia de propiedad',
-                  detalle: 'Número de serie y factura',
-                  color: DaleColores.verdeBosque,
-                ),
-
-                const SizedBox(height: 10),
+                if (producto.ofreceComprobante) ...[
+                  _panelComprobante(context),
+                  const SizedBox(height: 10),
+                ],
 
                 _informacionCard(
                   icono: Icons.person_outline_rounded,
                   titulo: 'Vendedor',
-                  detalle: 'Eco-puntos: 120',
+                  detalle: 'Acuerda la operaciÃ³n directamente por chat.',
                   color: DaleColores.ambar,
                 ),
 
                 const SizedBox(height: 24),
 
                 _DatosProductoDesplegables(producto: producto),
+
+                const SizedBox(height: 18),
+
+                _PanelCalificacionProducto(publicacionId: producto.id),
 
                 const SizedBox(height: 24),
 
@@ -279,6 +280,80 @@ class ProductoDetalleScreen extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _panelComprobante(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: DaleColores.verdeLima.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: DaleColores.verdeClaro),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.description_outlined, color: DaleColores.verdeBosque),
+              SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  'Comprobante disponible',
+                  style: TextStyle(
+                    color: DaleColores.carbon,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'El vendedor indicÃ³ que cuenta con factura, recibo o evidencia de propiedad. SolicÃ­tala de forma privada antes de acordar la operaciÃ³n.',
+            style: TextStyle(
+              color: DaleColores.grisMusgo,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline_rounded,
+                size: 17,
+                color: DaleColores.ambar,
+              ),
+              SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  'Dale la Vuelta no ha revisado ni validado este documento.',
+                  style: TextStyle(
+                    color: DaleColores.grisMusgo,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => _contactarPorChat(context),
+            icon: const Icon(Icons.chat_bubble_outline_rounded),
+            label: const Text('Solicitar comprobante por chat'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: DaleColores.verdeBosque,
+              side: const BorderSide(color: DaleColores.verdeBosque),
             ),
           ),
         ],
@@ -417,19 +492,19 @@ class _DatosProductoDesplegablesState
                     ),
                     child: Column(
                       children: [
-                        _dato('Categoría', producto.categoria),
+                        _dato('CategorÃ­a', producto.categoria),
                         _dato('Modalidad', producto.modalidad),
                         _dato('Marca', producto.marca),
                         _dato('Modelo', producto.modelo),
-                        _dato('Año', producto.anio?.toString()),
+                        _dato('AÃ±o', producto.anio?.toString()),
                         _dato('Talla', producto.talla),
                         _dato('Estado', producto.estadoProducto),
-                        _dato('Número de serie', producto.numeroSerie),
-                        _dato('Características', producto.caracteristicas),
-                        _dato('Ubicación', ubicacion),
+                        _dato('NÃºmero de serie', producto.numeroSerie),
+                        _dato('CaracterÃ­sticas', producto.caracteristicas),
+                        _dato('UbicaciÃ³n', ubicacion),
                         _dato(
                           'Acepta ofertas',
-                          producto.aceptaOfertas ? 'Sí' : 'No',
+                          producto.aceptaOfertas ? 'SÃ­' : 'No',
                         ),
                         _dato('Precio', producto.precio),
                       ],
@@ -675,6 +750,326 @@ class _GaleriaProductoState extends State<_GaleriaProducto> {
               color: DaleColores.verdeBosque,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PanelCalificacionProducto extends StatefulWidget {
+  final int? publicacionId;
+
+  const _PanelCalificacionProducto({required this.publicacionId});
+
+  @override
+  State<_PanelCalificacionProducto> createState() =>
+      _PanelCalificacionProductoState();
+}
+
+class _PanelCalificacionProductoState
+    extends State<_PanelCalificacionProducto> {
+  bool _cargando = true;
+  bool _puedeCalificar = false;
+  Map<String, dynamic>? _publicacion;
+  Map<String, dynamic>? _calificacion;
+  int _ecoPuntos = 0;
+  int _total = 0;
+  double _promedio = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargar();
+  }
+
+  Future<void> _cargar() async {
+    final id = widget.publicacionId;
+    if (id == null) {
+      if (mounted) setState(() => _cargando = false);
+      return;
+    }
+
+    try {
+      final publicacion = await PublicacionService.instance
+          .obtenerPublicacionPorId(publicacionId: id);
+      if (publicacion == null) {
+        throw Exception('No se encontrÃ³ la publicaciÃ³n.');
+      }
+
+      final vendedorId = (publicacion['usuario_id'] as num?)?.toInt();
+      final calificacion = await CalificacionService.instance
+          .obtenerCalificacionPublicacion(publicacionId: id);
+      var resumen = <String, dynamic>{
+        'eco_puntos': 0,
+        'total_calificaciones': 0,
+        'promedio_hojitas': 0.0,
+      };
+      if (vendedorId != null) {
+        resumen = await CalificacionService.instance.obtenerResumenVendedor(
+          vendedorId: vendedorId,
+        );
+      }
+
+      var puede = false;
+      final usuarioId = Sesion.usuarioId;
+      if (usuarioId != null) {
+        puede = await CalificacionService.instance.puedeCalificar(
+          publicacionId: id,
+          usuarioId: usuarioId,
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _publicacion = publicacion;
+        _calificacion = calificacion;
+        _puedeCalificar = puede;
+        _ecoPuntos = (resumen['eco_puntos'] as num?)?.toInt() ?? 0;
+        _total = (resumen['total_calificaciones'] as num?)?.toInt() ?? 0;
+        _promedio = (resumen['promedio_hojitas'] as num?)?.toDouble() ?? 0;
+        _cargando = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _cargando = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
+  Future<void> _calificar() async {
+    final id = widget.publicacionId;
+    final compradorId = Sesion.usuarioId;
+    if (id == null || compradorId == null) return;
+
+    final comentario = TextEditingController();
+    var hojitas = 0;
+    var guardando = false;
+
+    final enviada = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, actualizar) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            'Califica tu experiencia',
+            textAlign: TextAlign.center,
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Cada hojita darÃ¡ un eco-punto al vendedor.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: DaleColores.grisMusgo),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(5, (index) {
+                    final valor = index + 1;
+                    return IconButton(
+                      onPressed: guardando
+                          ? null
+                          : () => actualizar(() => hojitas = valor),
+                      icon: Icon(
+                        valor <= hojitas
+                            ? Icons.eco_rounded
+                            : Icons.eco_outlined,
+                        color: valor <= hojitas
+                            ? DaleColores.ambar
+                            : DaleColores.grisMusgo,
+                        size: 32,
+                      ),
+                    );
+                  }),
+                ),
+                Text(
+                  hojitas == 0
+                      ? 'Selecciona de 1 a 5 hojitas'
+                      : '$hojitas de 5 hojitas',
+                  style: const TextStyle(
+                    color: DaleColores.grisMusgo,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: comentario,
+                  enabled: !guardando,
+                  maxLength: 500,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Comentario opcional',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: guardando
+                  ? null
+                  : () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: DaleColores.verdeBosque,
+              ),
+              onPressed: guardando
+                  ? null
+                  : () async {
+                      if (hojitas == 0) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Selecciona al menos una hojita.'),
+                          ),
+                        );
+                        return;
+                      }
+                      actualizar(() => guardando = true);
+                      try {
+                        await CalificacionService.instance.calificarPublicacion(
+                          publicacionId: id,
+                          compradorId: compradorId,
+                          hojitas: hojitas,
+                          comentario: comentario.text,
+                        );
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext, true);
+                        }
+                      } catch (e) {
+                        if (!dialogContext.mounted) return;
+                        actualizar(() => guardando = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              e.toString().replaceFirst('Exception: ', ''),
+                            ),
+                          ),
+                        );
+                      }
+                    },
+              icon: guardando
+                  ? const SizedBox(
+                      width: 17,
+                      height: 17,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.eco_rounded),
+              label: Text(guardando ? 'Guardando...' : 'Enviar'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    comentario.dispose();
+    if (enviada == true) {
+      await _cargar();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('CalificaciÃ³n enviada y eco-puntos agregados.'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.publicacionId == null || _publicacion == null && !_cargando) {
+      return const SizedBox.shrink();
+    }
+    if (_cargando) {
+      return const Center(
+        child: CircularProgressIndicator(color: DaleColores.verdeBosque),
+      );
+    }
+
+    final hojas = (_calificacion?['hojitas'] as num?)?.toInt() ?? 0;
+    final comentario = _calificacion?['comentario']?.toString() ?? '';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: DaleColores.borde),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'ReputaciÃ³n del vendedor',
+            style: TextStyle(
+              color: DaleColores.carbon,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(Icons.eco_rounded, color: DaleColores.ambar),
+              const SizedBox(width: 7),
+              Text(
+                '$_ecoPuntos eco-puntos',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const Spacer(),
+              Text(
+                _total == 0
+                    ? 'Sin calificaciones'
+                    : '${_promedio.toStringAsFixed(1)}/5 ($_total)',
+                style: const TextStyle(color: DaleColores.grisMusgo),
+              ),
+            ],
+          ),
+          if (_calificacion != null) ...[
+            const Divider(height: 26),
+            Row(
+              children: List.generate(
+                5,
+                (i) => Icon(
+                  i < hojas ? Icons.eco_rounded : Icons.eco_outlined,
+                  color: i < hojas ? DaleColores.ambar : DaleColores.borde,
+                  size: 24,
+                ),
+              ),
+            ),
+            if (comentario.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                comentario,
+                style: const TextStyle(color: DaleColores.grisMusgo),
+              ),
+            ],
+          ],
+          if (_puedeCalificar) ...[
+            const Divider(height: 26),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: DaleColores.verdeBosque,
+                ),
+                onPressed: _calificar,
+                icon: const Icon(Icons.eco_outlined),
+                label: const Text('Calificar con hojitas'),
+              ),
+            ),
+          ],
         ],
       ),
     );

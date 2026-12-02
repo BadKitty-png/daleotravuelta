@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../database/base_datos.dart';
 import '../models/sesion.dart';
 import '../services/publicacion_service.dart';
 import '../widgets/dashboard_widgets.dart';
+import 'buscar_screen.dart';
+import 'chats_screen.dart';
 import 'main_shell.dart';
 import 'publicar_tipo_screen.dart';
-import 'chats_screen.dart';
-import 'buscar_screen.dart';
 
-/// Dashboard — Usuario conectado a SQLite.
+/// Panel del usuario conectado a SQLite.
 class DashboardUsuarioScreen extends StatefulWidget {
   const DashboardUsuarioScreen({super.key});
 
@@ -19,10 +20,18 @@ class DashboardUsuarioScreen extends StatefulWidget {
 class _DashboardUsuarioScreenState extends State<DashboardUsuarioScreen> {
   late Future<List<Map<String, dynamic>>> _publicacionesFuture;
 
+  int _ecoPuntos = 0;
+  bool _cargandoEcoPuntos = true;
+
   @override
   void initState() {
     super.initState();
+    _cargarDatos();
+  }
+
+  void _cargarDatos() {
     _cargarPublicaciones();
+    _cargarEcoPuntos();
   }
 
   void _cargarPublicaciones() {
@@ -38,50 +47,134 @@ class _DashboardUsuarioScreenState extends State<DashboardUsuarioScreen> {
     );
   }
 
-  Future<void> _actualizarPublicaciones() async {
+  Future<void> _cargarEcoPuntos() async {
+    final usuarioId = Sesion.usuarioId;
+
+    if (usuarioId == null) {
+      if (!mounted) return;
+
+      setState(() {
+        _ecoPuntos = 0;
+        _cargandoEcoPuntos = false;
+      });
+
+      return;
+    }
+
+    try {
+      final db = await BaseDatos.instance.database;
+
+      final resultado = await db.query(
+        'usuarios',
+        columns: ['eco_puntos'],
+        where: 'id = ? AND activo = ?',
+        whereArgs: [usuarioId, 1],
+        limit: 1,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        if (resultado.isEmpty) {
+          _ecoPuntos = 0;
+        } else {
+          _ecoPuntos = (resultado.first['eco_puntos'] as num?)?.toInt() ?? 0;
+        }
+
+        _cargandoEcoPuntos = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _ecoPuntos = 0;
+        _cargandoEcoPuntos = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('No se pudieron cargar los eco-puntos: $error'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _actualizarPanel() async {
     setState(() {
+      _cargandoEcoPuntos = true;
       _cargarPublicaciones();
     });
 
-    await _publicacionesFuture;
+    await Future.wait([_publicacionesFuture, _cargarEcoPuntos()]);
+
+    if (mounted) {
+      setState(() {});
+    }
   }
 
-  // Abrir la pantalla de chats existente.
-  void _abrirChats() {
-    Navigator.of(context)
+  Future<void> _abrirChats() async {
+    await Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => const ChatsScreen()));
+
+    if (mounted) {
+      await _actualizarPanel();
+    }
   }
 
-  // Explorar publicaciones para encontrar intercambios.
-  void _abrirIntercambios() {
-    Navigator.of(context)
+  Future<void> _abrirIntercambios() async {
+    await Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => const BuscarScreen()));
+
+    if (mounted) {
+      await _actualizarPanel();
+    }
   }
 
-  // Aviso de que los eco-puntos todavía no están disponibles.
-  void _mostrarAvisoEcoPuntos() {
-    showDialog(
+  Future<void> _mostrarEcoPuntos() async {
+    await _cargarEcoPuntos();
+
+    if (!mounted) return;
+
+    await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        icon: const Icon(
-          Icons.eco_outlined,
-          size: 42,
-          color: Color(0xFF3D7050),
-        ),
-        title: const Text('Eco-puntos'),
-        content: const Text(
-          'Esta función todavía está en desarrollo. '
-          'Próximamente podrás acumular eco-puntos por tus '
-          'acciones de reutilización, donación e intercambio.',
-          textAlign: TextAlign.center,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Entendido'),
+      builder: (dialogContext) {
+        return AlertDialog(
+          icon: const Icon(
+            Icons.eco_rounded,
+            size: 45,
+            color: Color(0xFFD2A91E),
           ),
-        ],
-      ),
+          title: const Text('Mis eco-puntos', textAlign: TextAlign.center),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$_ecoPuntos',
+                style: const TextStyle(
+                  color: Color(0xFF3D7050),
+                  fontSize: 40,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Cada hojita recibida en una calificación equivale '
+                'a un eco-punto.',
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+              },
+              child: const Text('Entendido'),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -90,6 +183,16 @@ class _DashboardUsuarioScreenState extends State<DashboardUsuarioScreen> {
     return DashboardScaffold(
       titulo: 'Mi panel',
       children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            IconButton(
+              tooltip: 'Actualizar panel',
+              onPressed: _actualizarPanel,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ),
         FutureBuilder<List<Map<String, dynamic>>>(
           future: _publicacionesFuture,
           builder: (context, snapshot) {
@@ -103,9 +206,20 @@ class _DashboardUsuarioScreenState extends State<DashboardUsuarioScreen> {
             if (snapshot.hasError) {
               return Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text(
-                  'No se pudieron cargar tus publicaciones: '
-                  '${snapshot.error}',
+                child: Column(
+                  children: [
+                    Text(
+                      'No se pudieron cargar tus publicaciones: '
+                      '${snapshot.error}',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: _actualizarPanel,
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Intentar nuevamente'),
+                    ),
+                  ],
                 ),
               );
             }
@@ -116,14 +230,13 @@ class _DashboardUsuarioScreenState extends State<DashboardUsuarioScreen> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // ESTADÍSTICAS PRINCIPALES
                 filaStats([
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: _mostrarAvisoEcoPuntos,
-                    child: const StatCard(
-                      icono: Icons.eco_outlined,
-                      valor: '0',
+                    onTap: _mostrarEcoPuntos,
+                    child: StatCard(
+                      icono: Icons.eco_rounded,
+                      valor: _cargandoEcoPuntos ? '...' : '$_ecoPuntos',
                       etiqueta: 'Eco-puntos',
                     ),
                   ),
@@ -133,9 +246,7 @@ class _DashboardUsuarioScreenState extends State<DashboardUsuarioScreen> {
                     etiqueta: 'Publicaciones',
                   ),
                 ]),
-
                 const SizedBox(height: 8),
-
                 filaStats([
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
@@ -156,23 +267,21 @@ class _DashboardUsuarioScreenState extends State<DashboardUsuarioScreen> {
                     ),
                   ),
                 ]),
-
                 const SizedBox(height: 16),
-
-                // EXPLORAR PRODUCTOS
                 FilledButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).push(
+                  onPressed: () async {
+                    await Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const MainShell()),
                     );
+
+                    if (mounted) {
+                      await _actualizarPanel();
+                    }
                   },
                   icon: const Icon(Icons.explore_outlined),
                   label: const Text('Explorar productos'),
                 ),
-
                 const SizedBox(height: 8),
-
-                // PUBLICAR PRODUCTO
                 OutlinedButton.icon(
                   onPressed: () async {
                     await Navigator.of(context).push(
@@ -182,22 +291,29 @@ class _DashboardUsuarioScreenState extends State<DashboardUsuarioScreen> {
                     );
 
                     if (mounted) {
-                      await _actualizarPublicaciones();
+                      await _actualizarPanel();
                     }
                   },
                   icon: const Icon(Icons.add_circle_outline),
                   label: const Text('Publicar un producto'),
                 ),
-
                 const SizedBox(height: 24),
-
-                Text(
-                  'Mis publicaciones recientes',
-                  style: Theme.of(context).textTheme.titleMedium,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Mis publicaciones recientes',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Actualizar',
+                      onPressed: _actualizarPanel,
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
+                  ],
                 ),
-
                 const SizedBox(height: 8),
-
                 if (publicaciones.isEmpty)
                   const Card(
                     child: Padding(
@@ -216,8 +332,7 @@ class _DashboardUsuarioScreenState extends State<DashboardUsuarioScreen> {
                           ),
                           SizedBox(height: 4),
                           Text(
-                            'Cuando publiques un objeto, '
-                            'aparecerá aquí.',
+                            'Cuando publiques un objeto, aparecerá aquí.',
                             textAlign: TextAlign.center,
                           ),
                         ],
@@ -246,7 +361,9 @@ class _DashboardUsuarioScreenState extends State<DashboardUsuarioScreen> {
 
     final precio = (publicacion['precio'] as num?)?.toDouble() ?? 0;
 
-    final precioTexto = modalidad == 'Vender'
+    final estado = publicacion['estado_publicacion']?.toString() ?? 'activa';
+
+    final precioTexto = modalidad.toLowerCase() == 'vender'
         ? '\$${precio.toStringAsFixed(2)}'
         : modalidad;
 
@@ -260,12 +377,27 @@ class _DashboardUsuarioScreenState extends State<DashboardUsuarioScreen> {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
-        subtitle: Text('$categoria • $municipio'),
+        subtitle: Text('$categoria • $municipio\n${_textoEstado(estado)}'),
+        isThreeLine: true,
         trailing: Text(
           precioTexto,
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
     );
+  }
+
+  String _textoEstado(String estado) {
+    switch (estado) {
+      case 'pausada':
+        return 'Pausada';
+      case 'inactiva':
+        return 'Inactiva';
+      case 'vendida':
+        return 'Vendida';
+      case 'activa':
+      default:
+        return 'Activa';
+    }
   }
 }

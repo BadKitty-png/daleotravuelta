@@ -25,6 +25,7 @@ class Producto {
   final String? numeroSerie;
   final String? caracteristicas;
   final bool aceptaOfertas;
+  final bool ofreceComprobante;
   final String? colonia;
   final String municipio;
 
@@ -45,6 +46,7 @@ class Producto {
     this.numeroSerie,
     this.caracteristicas,
     this.aceptaOfertas = false,
+    this.ofreceComprobante = false,
     this.colonia,
     this.municipio = '',
   });
@@ -81,6 +83,7 @@ class Producto {
       numeroSerie: mapa['numero_serie']?.toString(),
       caracteristicas: mapa['caracteristicas']?.toString(),
       aceptaOfertas: mapa['acepta_ofertas'] == 1,
+      ofreceComprobante: mapa['ofrece_comprobante'] == 1,
       colonia: mapa['colonia']?.toString(),
       municipio: (mapa['municipio'] ?? '').toString(),
     );

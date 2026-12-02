@@ -24,9 +24,11 @@ class EstadoVacio extends StatelessWidget {
           Text(mensaje, style: Theme.of(context).textTheme.titleMedium),
           if (detalle != null) ...[
             const SizedBox(height: 4),
-            Text(detalle!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: cs.onSurfaceVariant)),
+            Text(
+              detalle!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: cs.onSurfaceVariant),
+            ),
           ],
         ],
       ),

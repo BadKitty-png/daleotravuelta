@@ -33,14 +33,18 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
   late String _categoria;
   late String _modalidad;
   late String _estadoProducto;
+
   late bool _aceptaOfertas;
+  late bool _ofreceComprobante;
 
   bool _guardando = false;
   bool _zonaActualizada = false;
 
   static const List<String> _categorias = [
+    'Autos',
+    'Motocicletas',
     'Bicicletas',
-    'Electrónicas',
+    'Electrónica',
     'Muebles',
     'Ropa',
     'Otros productos',
@@ -53,7 +57,7 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     'Subastar',
   ];
 
-  static const List<String> _estados = [
+  static const List<String> _estadosProducto = [
     'Buen estado',
     'Como nueva',
     'Para reparar',
@@ -63,65 +67,138 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
   void initState() {
     super.initState();
 
-    final p = widget.publicacion;
+    final publicacion = widget.publicacion;
 
-    _titulo = TextEditingController(text: _texto(p['titulo']));
-    _marca = TextEditingController(text: _texto(p['marca']));
-    _modelo = TextEditingController(text: _texto(p['modelo']));
-    _anio = TextEditingController(text: _texto(p['anio']));
-    _talla = TextEditingController(text: _texto(p['talla']));
-    _descripcion = TextEditingController(text: _texto(p['descripcion']));
-    _numeroSerie = TextEditingController(text: _texto(p['numero_serie']));
-    _caracteristicas = TextEditingController(
-      text: _texto(p['caracteristicas']),
+    _titulo = TextEditingController(text: _texto(publicacion['titulo']));
+    _marca = TextEditingController(text: _texto(publicacion['marca']));
+    _modelo = TextEditingController(text: _texto(publicacion['modelo']));
+    _anio = TextEditingController(text: _texto(publicacion['anio']));
+    _talla = TextEditingController(text: _texto(publicacion['talla']));
+    _descripcion = TextEditingController(
+      text: _texto(publicacion['descripcion']),
     );
-    _precio = TextEditingController(text: _texto(p['precio']));
-    _colonia = TextEditingController(text: _texto(p['colonia']));
-    _municipio = TextEditingController(text: _texto(p['municipio']));
+    _numeroSerie = TextEditingController(
+      text: _texto(publicacion['numero_serie']),
+    );
+    _caracteristicas = TextEditingController(
+      text: _texto(publicacion['caracteristicas']),
+    );
+    _precio = TextEditingController(text: _texto(publicacion['precio']));
+    _colonia = TextEditingController(text: _texto(publicacion['colonia']));
+    _municipio = TextEditingController(text: _texto(publicacion['municipio']));
 
-    _categoria = _valorValido(_texto(p['categoria']), _categorias);
+    _categoria = _categoriaValida(_texto(publicacion['categoria']));
 
-    _modalidad = _valorValido(_texto(p['modalidad']), _modalidades);
+    _modalidad = _valorValido(_texto(publicacion['modalidad']), _modalidades);
 
-    _estadoProducto = _valorValido(_texto(p['estado_producto']), _estados);
+    _estadoProducto = _valorValido(
+      _texto(publicacion['estado_producto']),
+      _estadosProducto,
+    );
 
-    _aceptaOfertas = p['acepta_ofertas'] == 1 || p['acepta_ofertas'] == true;
+    _aceptaOfertas =
+        publicacion['acepta_ofertas'] == 1 ||
+        publicacion['acepta_ofertas'] == true;
+
+    _ofreceComprobante =
+        publicacion['ofrece_comprobante'] == 1 ||
+        publicacion['ofrece_comprobante'] == true;
+
+    if (!_categoriaPermiteComprobante) {
+      _ofreceComprobante = false;
+    }
   }
 
-  String _texto(Object? valor) => valor?.toString() ?? '';
+  String _texto(Object? valor) {
+    if (valor == null) return '';
+    return valor.toString();
+  }
 
   String _valorValido(String valor, List<String> opciones) {
     return opciones.contains(valor) ? valor : opciones.first;
   }
 
+  String _categoriaValida(String valor) {
+    final normalizada = _normalizar(valor);
+
+    if (normalizada == 'autos' ||
+        normalizada == 'automoviles' ||
+        normalizada == 'automovil') {
+      return 'Autos';
+    }
+
+    if (normalizada == 'motocicleta' ||
+        normalizada == 'motocicletas' ||
+        normalizada == 'motos') {
+      return 'Motocicletas';
+    }
+
+    if (normalizada == 'bicicleta' || normalizada == 'bicicletas') {
+      return 'Bicicletas';
+    }
+
+    if (normalizada == 'electronica' || normalizada == 'electronicas') {
+      return 'Electrónica';
+    }
+
+    if (normalizada == 'mueble' || normalizada == 'muebles') {
+      return 'Muebles';
+    }
+
+    if (normalizada == 'ropa') {
+      return 'Ropa';
+    }
+
+    return 'Otros productos';
+  }
+
+  String _normalizar(String texto) {
+    return texto
+        .trim()
+        .toLowerCase()
+        .replaceAll('á', 'a')
+        .replaceAll('é', 'e')
+        .replaceAll('í', 'i')
+        .replaceAll('ó', 'o')
+        .replaceAll('ú', 'u')
+        .replaceAll('ü', 'u');
+  }
+
+  bool get _categoriaPermiteComprobante {
+    final categoria = _normalizar(_categoria);
+
+    return categoria == 'autos' ||
+        categoria == 'automoviles' ||
+        categoria == 'motocicletas' ||
+        categoria == 'electronica' ||
+        categoria == 'electronicas' ||
+        categoria == 'bicicleta' ||
+        categoria == 'bicicletas';
+  }
+
+  bool get _requierePrecio {
+    return _modalidad == 'Vender' || _modalidad == 'Subastar';
+  }
+
   @override
   void dispose() {
-    for (final controller in [
-      _titulo,
-      _marca,
-      _modelo,
-      _anio,
-      _talla,
-      _descripcion,
-      _numeroSerie,
-      _caracteristicas,
-      _precio,
-      _colonia,
-      _municipio,
-    ]) {
-      controller.dispose();
-    }
+    _titulo.dispose();
+    _marca.dispose();
+    _modelo.dispose();
+    _anio.dispose();
+    _talla.dispose();
+    _descripcion.dispose();
+    _numeroSerie.dispose();
+    _caracteristicas.dispose();
+    _precio.dispose();
+    _colonia.dispose();
+    _municipio.dispose();
 
     super.dispose();
   }
 
-  // =========================================================
-  // SELECCIONAR NUEVA ZONA EN EL MAPA
-  // =========================================================
-
   Future<void> _seleccionarZona() async {
-    final resultado = await Navigator.push<String>(
-      context,
+    final resultado = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => const SeleccionarUbicacionScreen()),
     );
 
@@ -134,7 +211,7 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
       _zonaActualizada = true;
     });
 
-    _mensaje('La nueva zona se ha seleccionado correctamente.');
+    _mostrarMensaje('La nueva zona se seleccionó correctamente.');
   }
 
   void _borrarZona() {
@@ -144,30 +221,33 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     });
   }
 
-  // =========================================================
-  // GUARDAR CAMBIOS
-  // =========================================================
-
   Future<void> _guardar() async {
-    if (!_formKey.currentState!.validate() || _guardando) {
-      return;
-    }
+    if (_guardando) return;
+
+    final formularioValido = _formKey.currentState?.validate() ?? false;
+
+    if (!formularioValido) return;
 
     final usuarioId = Sesion.usuarioId;
     final publicacionId = (widget.publicacion['id'] as num?)?.toInt();
 
-    if (usuarioId == null || publicacionId == null) {
-      _mensaje('No se pudo identificar la publicación o el usuario.');
+    if (usuarioId == null) {
+      _mostrarMensaje('Debes iniciar sesión para editar la publicación.');
+      return;
+    }
+
+    if (publicacionId == null) {
+      _mostrarMensaje('No se pudo identificar la publicación.');
       return;
     }
 
     double precio = 0;
 
-    if (_modalidad == 'Vender' || _modalidad == 'Subastar') {
+    if (_requierePrecio) {
       precio = double.tryParse(_precio.text.trim().replaceAll(',', '.')) ?? 0;
 
       if (precio <= 0) {
-        _mensaje('Ingresa un precio válido mayor que cero.');
+        _mostrarMensaje('Ingresa un precio válido mayor que cero.');
         return;
       }
     }
@@ -175,39 +255,40 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     setState(() => _guardando = true);
 
     try {
-      final filas = await PublicacionService.instance.actualizarPublicacion(
-        publicacionId: publicacionId,
-        usuarioId: usuarioId,
-        categoria: _categoria,
-        modalidad: _modalidad,
-        titulo: _titulo.text.trim(),
-        marca: _marca.text.trim(),
-        modelo: _modelo.text.trim(),
-        anio: int.tryParse(_anio.text.trim()),
-        talla: _talla.text.trim(),
-        estadoProducto: _estadoProducto,
-        descripcion: _descripcion.text.trim(),
-        numeroSerie: _numeroSerie.text.trim(),
-        caracteristicas: _caracteristicas.text.trim(),
-        aceptaOfertas:
-            (_modalidad == 'Vender' || _modalidad == 'Subastar') &&
-            _aceptaOfertas,
-        precio: precio,
-        colonia: _colonia.text.trim(),
-        municipio: _municipio.text.trim(),
-      );
+      final filasActualizadas = await PublicacionService.instance
+          .actualizarPublicacion(
+            publicacionId: publicacionId,
+            usuarioId: usuarioId,
+            categoria: _categoria,
+            modalidad: _modalidad,
+            titulo: _titulo.text.trim(),
+            marca: _marca.text.trim(),
+            modelo: _modelo.text.trim(),
+            anio: int.tryParse(_anio.text.trim()),
+            talla: _talla.text.trim(),
+            estadoProducto: _estadoProducto,
+            descripcion: _descripcion.text.trim(),
+            numeroSerie: _numeroSerie.text.trim(),
+            caracteristicas: _caracteristicas.text.trim(),
+            aceptaOfertas: _requierePrecio && _aceptaOfertas,
+            precio: precio,
+            colonia: _colonia.text.trim(),
+            municipio: _municipio.text.trim(),
+            ofreceComprobante:
+                _categoriaPermiteComprobante && _ofreceComprobante,
+          );
 
       if (!mounted) return;
 
-      if (filas == 0) {
-        throw Exception('No tienes permiso para editar esta publicación.');
+      if (filasActualizadas == 0) {
+        throw Exception('La publicación no existe o no te pertenece.');
       }
 
-      Navigator.pop(context, true);
-    } catch (e) {
+      Navigator.of(context).pop(true);
+    } catch (error) {
       if (!mounted) return;
 
-      _mensaje(e.toString().replaceFirst('Exception: ', ''));
+      _mostrarMensaje(error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) {
         setState(() => _guardando = false);
@@ -215,17 +296,13 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     }
   }
 
-  void _mensaje(String texto) {
+  void _mostrarMensaje(String mensaje) {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(texto), behavior: SnackBarBehavior.floating),
+      SnackBar(content: Text(mensaje), behavior: SnackBarBehavior.floating),
     );
   }
-
-  // =========================================================
-  // ESTILOS
-  // =========================================================
 
   InputDecoration _decoracion(
     String etiqueta,
@@ -274,10 +351,6 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     );
   }
 
-  // =========================================================
-  // INTERFAZ PRINCIPAL
-  // =========================================================
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -302,213 +375,13 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 30),
           children: [
             _encabezado(),
-
             const SizedBox(height: 24),
-
-            _seccion(
-              numero: '01',
-              titulo: 'Información del objeto',
-              descripcion: 'Actualiza los datos principales de tu publicación.',
-              icono: Icons.inventory_2_outlined,
-              contenido: [
-                _selector(
-                  'Categoría',
-                  _categoria,
-                  _categorias,
-                  (v) => setState(() => _categoria = v!),
-                  Icons.category_outlined,
-                ),
-                _selector(
-                  'Estado del producto',
-                  _estadoProducto,
-                  _estados,
-                  (v) => setState(() => _estadoProducto = v!),
-                  Icons.verified_outlined,
-                ),
-                _campo(
-                  'Título',
-                  _titulo,
-                  icono: Icons.title_rounded,
-                  obligatorio: true,
-                  ayuda: 'Ej. Bicicleta de montaña rodada 26',
-                ),
-                _campo('Marca', _marca, icono: Icons.sell_outlined),
-                _campo('Modelo', _modelo, icono: Icons.widgets_outlined),
-                _filaDos(
-                  _campo(
-                    'Año',
-                    _anio,
-                    icono: Icons.calendar_today_outlined,
-                    numero: true,
-                  ),
-                  _campo('Talla', _talla, icono: Icons.straighten_outlined),
-                ),
-                _campo(
-                  'Descripción',
-                  _descripcion,
-                  icono: Icons.description_outlined,
-                  obligatorio: true,
-                  lineas: 4,
-                  ayuda: 'Describe las condiciones de tu objeto...',
-                ),
-                _campo(
-                  'Número de serie',
-                  _numeroSerie,
-                  icono: Icons.qr_code_rounded,
-                ),
-                _campo(
-                  'Características adicionales',
-                  _caracteristicas,
-                  icono: Icons.tune_rounded,
-                  lineas: 3,
-                ),
-              ],
-            ),
-
+            _seccionInformacion(),
             const SizedBox(height: 18),
-
-            _seccion(
-              numero: '02',
-              titulo: 'Precio y modalidad',
-              descripcion: 'Define cómo quieres compartir tu objeto.',
-              icono: Icons.handshake_outlined,
-              contenido: [
-                _selector(
-                  'Modalidad',
-                  _modalidad,
-                  _modalidades,
-                  (v) => setState(() => _modalidad = v!),
-                  Icons.swap_horiz_rounded,
-                ),
-
-                if (_modalidad == 'Vender' || _modalidad == 'Subastar') ...[
-                  _campo(
-                    'Precio',
-                    _precio,
-                    icono: Icons.attach_money_rounded,
-                    numero: true,
-                    obligatorio: true,
-                    ayuda: '0.00',
-                  ),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF5F8F1),
-                      borderRadius: BorderRadius.circular(15),
-                      border: Border.all(color: DaleColores.borde),
-                    ),
-                    child: SwitchListTile.adaptive(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                      ),
-                      activeColor: DaleColores.verdeBosque,
-                      secondary: const Icon(
-                        Icons.forum_outlined,
-                        color: DaleColores.verdeBosque,
-                      ),
-                      title: const Text(
-                        'Aceptar ofertas',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: DaleColores.carbon,
-                          fontFamily: 'Roboto',
-                        ),
-                      ),
-                      subtitle: const Text(
-                        'Permite recibir propuestas de otras personas.',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: DaleColores.grisMusgo,
-                          fontFamily: 'Roboto',
-                        ),
-                      ),
-                      value: _aceptaOfertas,
-                      onChanged: (valor) {
-                        setState(() => _aceptaOfertas = valor);
-                      },
-                    ),
-                  ),
-                ] else
-                  _avisoModalidad(),
-              ],
-            ),
-
+            _seccionPrecio(),
             const SizedBox(height: 18),
-
-            _seccion(
-              numero: '03',
-              titulo: 'Ubicación',
-              descripcion:
-                  'Mantén actualizada la zona donde se encuentra tu objeto.',
-              icono: Icons.location_on_outlined,
-              contenido: [
-                _tarjetaUbicacion(),
-
-                TextFormField(
-                  controller: _colonia,
-                  textCapitalization: TextCapitalization.words,
-                  onChanged: (_) {
-                    setState(() => _zonaActualizada = true);
-                  },
-                  decoration:
-                      _decoracion(
-                        'Colonia o zona cercana',
-                        Icons.location_city_outlined,
-                        ayuda: 'Ej. Centro, San Juan, Las Américas',
-                      ).copyWith(
-                        suffixIcon: _colonia.text.isNotEmpty
-                            ? IconButton(
-                                tooltip: 'Borrar zona',
-                                onPressed: _borrarZona,
-                                icon: const Icon(
-                                  Icons.close_rounded,
-                                  color: DaleColores.grisMusgo,
-                                ),
-                              )
-                            : null,
-                      ),
-                ),
-
-                const SizedBox(height: 12),
-
-                OutlinedButton.icon(
-                  onPressed: _seleccionarZona,
-                  icon: const Icon(Icons.map_outlined),
-                  label: const Text('Actualizar zona desde el mapa'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: DaleColores.verdeBosque,
-                    side: const BorderSide(color: DaleColores.verdeBosque),
-                    minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
-                _campo(
-                  'Municipio',
-                  _municipio,
-                  icono: Icons.location_city_rounded,
-                  obligatorio: true,
-                  ayuda: 'Ej. Dolores Hidalgo',
-                ),
-
-                const Text(
-                  'Por privacidad, solamente se guarda el nombre de la colonia o zona y el municipio. No se almacenan coordenadas GPS ni direcciones exactas.',
-                  style: TextStyle(
-                    color: DaleColores.grisMusgo,
-                    fontSize: 11,
-                    height: 1.4,
-                    fontFamily: 'Roboto',
-                  ),
-                ),
-              ],
-            ),
-
+            _seccionUbicacion(),
             const SizedBox(height: 24),
-
-            // BOTÓN GUARDAR.
             SizedBox(
               height: 54,
               child: ElevatedButton.icon(
@@ -534,6 +407,7 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: DaleColores.verdeBosque,
                   foregroundColor: Colors.white,
+                  disabledBackgroundColor: DaleColores.grisMusgo,
                   elevation: 2,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
@@ -541,9 +415,7 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
                 ),
               ),
             ),
-
             const SizedBox(height: 12),
-
             const Center(
               child: Text(
                 'Cada objeto merece una segunda oportunidad 🌱',
@@ -561,9 +433,280 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     );
   }
 
-  // =========================================================
-  // ENCABEZADO
-  // =========================================================
+  Widget _seccionInformacion() {
+    return _seccion(
+      numero: '01',
+      titulo: 'Información del objeto',
+      descripcion: 'Actualiza los datos principales de tu publicación.',
+      icono: Icons.inventory_2_outlined,
+      contenido: [
+        _selector(
+          etiqueta: 'Categoría',
+          valor: _categoria,
+          opciones: _categorias,
+          icono: Icons.category_outlined,
+          onChanged: (valor) {
+            if (valor == null) return;
+
+            setState(() {
+              _categoria = valor;
+
+              if (!_categoriaPermiteComprobante) {
+                _ofreceComprobante = false;
+              }
+            });
+          },
+        ),
+        _selector(
+          etiqueta: 'Estado del producto',
+          valor: _estadoProducto,
+          opciones: _estadosProducto,
+          icono: Icons.verified_outlined,
+          onChanged: (valor) {
+            if (valor == null) return;
+
+            setState(() {
+              _estadoProducto = valor;
+            });
+          },
+        ),
+        _campo(
+          etiqueta: 'Título',
+          controller: _titulo,
+          icono: Icons.title_rounded,
+          obligatorio: true,
+          ayuda: 'Ej. Bicicleta de montaña rodada 26',
+        ),
+        _campo(
+          etiqueta: 'Marca',
+          controller: _marca,
+          icono: Icons.sell_outlined,
+        ),
+        _campo(
+          etiqueta: 'Modelo',
+          controller: _modelo,
+          icono: Icons.widgets_outlined,
+        ),
+        _filaDos(
+          _campo(
+            etiqueta: 'Año',
+            controller: _anio,
+            icono: Icons.calendar_today_outlined,
+            numero: true,
+          ),
+          _campo(
+            etiqueta: 'Talla',
+            controller: _talla,
+            icono: Icons.straighten_outlined,
+          ),
+        ),
+        _campo(
+          etiqueta: 'Descripción',
+          controller: _descripcion,
+          icono: Icons.description_outlined,
+          obligatorio: true,
+          lineas: 4,
+          ayuda: 'Describe las condiciones de tu objeto...',
+        ),
+        _campo(
+          etiqueta: 'Número de serie',
+          controller: _numeroSerie,
+          icono: Icons.qr_code_rounded,
+        ),
+        if (_categoriaPermiteComprobante) _selectorComprobante(),
+        _campo(
+          etiqueta: 'Características adicionales',
+          controller: _caracteristicas,
+          icono: Icons.tune_rounded,
+          lineas: 3,
+        ),
+      ],
+    );
+  }
+
+  Widget _selectorComprobante() {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5F8F1),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: DaleColores.borde),
+      ),
+      child: SwitchListTile.adaptive(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        activeThumbColor: DaleColores.verdeBosque,
+        secondary: const Icon(
+          Icons.description_outlined,
+          color: DaleColores.verdeBosque,
+        ),
+        title: const Text(
+          'Tengo comprobante del producto',
+          style: TextStyle(
+            color: DaleColores.carbon,
+            fontWeight: FontWeight.w600,
+            fontFamily: 'Roboto',
+          ),
+        ),
+        subtitle: const Text(
+          'Indica si puedes mostrar factura, recibo o documento de procedencia mediante el chat.',
+          style: TextStyle(
+            color: DaleColores.grisMusgo,
+            fontSize: 11,
+            height: 1.4,
+            fontFamily: 'Roboto',
+          ),
+        ),
+        value: _ofreceComprobante,
+        onChanged: (valor) {
+          setState(() {
+            _ofreceComprobante = valor;
+          });
+        },
+      ),
+    );
+  }
+
+  Widget _seccionPrecio() {
+    return _seccion(
+      numero: '02',
+      titulo: 'Precio y modalidad',
+      descripcion: 'Define cómo quieres compartir tu objeto.',
+      icono: Icons.handshake_outlined,
+      contenido: [
+        _selector(
+          etiqueta: 'Modalidad',
+          valor: _modalidad,
+          opciones: _modalidades,
+          icono: Icons.swap_horiz_rounded,
+          onChanged: (valor) {
+            if (valor == null) return;
+
+            setState(() {
+              _modalidad = valor;
+
+              if (!_requierePrecio) {
+                _aceptaOfertas = false;
+              }
+            });
+          },
+        ),
+        if (_requierePrecio) ...[
+          _campo(
+            etiqueta: 'Precio',
+            controller: _precio,
+            icono: Icons.attach_money_rounded,
+            numero: true,
+            obligatorio: true,
+            ayuda: '0.00',
+          ),
+          Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFFF5F8F1),
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: DaleColores.borde),
+            ),
+            child: SwitchListTile.adaptive(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+              activeThumbColor: DaleColores.verdeBosque,
+              secondary: const Icon(
+                Icons.forum_outlined,
+                color: DaleColores.verdeBosque,
+              ),
+              title: const Text(
+                'Aceptar ofertas',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: DaleColores.carbon,
+                  fontFamily: 'Roboto',
+                ),
+              ),
+              subtitle: const Text(
+                'Permite recibir propuestas de otras personas.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: DaleColores.grisMusgo,
+                  fontFamily: 'Roboto',
+                ),
+              ),
+              value: _aceptaOfertas,
+              onChanged: (valor) {
+                setState(() {
+                  _aceptaOfertas = valor;
+                });
+              },
+            ),
+          ),
+        ] else
+          _avisoModalidad(),
+      ],
+    );
+  }
+
+  Widget _seccionUbicacion() {
+    return _seccion(
+      numero: '03',
+      titulo: 'Ubicación',
+      descripcion: 'Mantén actualizada la zona donde se encuentra tu objeto.',
+      icono: Icons.location_on_outlined,
+      contenido: [
+        _tarjetaUbicacion(),
+        TextFormField(
+          controller: _colonia,
+          textCapitalization: TextCapitalization.words,
+          onChanged: (_) {
+            setState(() {
+              _zonaActualizada = true;
+            });
+          },
+          decoration:
+              _decoracion(
+                'Colonia o zona cercana',
+                Icons.location_city_outlined,
+                ayuda: 'Ej. Centro, San Juan, Las Américas',
+              ).copyWith(
+                suffixIcon: _colonia.text.isNotEmpty
+                    ? IconButton(
+                        tooltip: 'Borrar zona',
+                        onPressed: _borrarZona,
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: DaleColores.grisMusgo,
+                        ),
+                      )
+                    : null,
+              ),
+        ),
+        OutlinedButton.icon(
+          onPressed: _seleccionarZona,
+          icon: const Icon(Icons.map_outlined),
+          label: const Text('Actualizar zona desde el mapa'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: DaleColores.verdeBosque,
+            side: const BorderSide(color: DaleColores.verdeBosque),
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+        _campo(
+          etiqueta: 'Municipio',
+          controller: _municipio,
+          icono: Icons.location_city_rounded,
+          obligatorio: true,
+          ayuda: 'Ej. Dolores Hidalgo',
+        ),
+        const Text(
+          'Por privacidad, solamente se guarda la colonia o zona y el municipio. No se muestran direcciones exactas.',
+          style: TextStyle(
+            color: DaleColores.grisMusgo,
+            fontSize: 11,
+            height: 1.4,
+            fontFamily: 'Roboto',
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _encabezado() {
     return Container(
@@ -586,9 +729,9 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
       child: Stack(
         children: [
           const Positioned.fill(child: DecoracionOrganica()),
-          Row(
+          const Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -603,7 +746,7 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
                     ),
                     SizedBox(height: 7),
                     Text(
-                      'Tu publicación puede seguir haciendo feliz a alguien. Mantén su información al día.',
+                      'Mantén actualizada la información de tu publicación.',
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 12,
@@ -614,18 +757,14 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              const LogoDaleVuelta(size: 62),
+              SizedBox(width: 10),
+              LogoDaleVuelta(size: 62),
             ],
           ),
         ],
       ),
     );
   }
-
-  // =========================================================
-  // SECCIONES
-  // =========================================================
 
   Widget _seccion({
     required String numero,
@@ -700,13 +839,11 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
               ),
             ],
           ),
-
           const SizedBox(height: 18),
-
           ...contenido.map(
-            (widget) => Padding(
+            (elemento) => Padding(
               padding: const EdgeInsets.only(bottom: 13),
-              child: widget,
+              child: elemento,
             ),
           ),
         ],
@@ -714,13 +851,9 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     );
   }
 
-  // =========================================================
-  // CAMPOS
-  // =========================================================
-
-  Widget _campo(
-    String etiqueta,
-    TextEditingController controller, {
+  Widget _campo({
+    required String etiqueta,
+    required TextEditingController controller,
     required IconData icono,
     bool obligatorio = false,
     bool numero = false,
@@ -770,17 +903,13 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     );
   }
 
-  // =========================================================
-  // SELECTORES
-  // =========================================================
-
-  Widget _selector(
-    String etiqueta,
-    String valor,
-    List<String> opciones,
-    ValueChanged<String?> onChanged,
-    IconData icono,
-  ) {
+  Widget _selector({
+    required String etiqueta,
+    required String valor,
+    required List<String> opciones,
+    required ValueChanged<String?> onChanged,
+    required IconData icono,
+  }) {
     return DropdownButtonFormField<String>(
       initialValue: valor,
       isExpanded: true,
@@ -803,10 +932,6 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
       borderRadius: BorderRadius.circular(14),
     );
   }
-
-  // =========================================================
-  // TARJETA DE UBICACIÓN
-  // =========================================================
 
   Widget _tarjetaUbicacion() {
     final tieneZona = _colonia.text.trim().isNotEmpty;
@@ -854,7 +979,7 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
                       ? _zonaActualizada
                             ? 'La zona tiene cambios pendientes de guardar.'
                             : 'Esta es la zona registrada actualmente.'
-                      : 'Puedes agregar una colonia o zona para orientar a otras personas.',
+                      : 'Puedes agregar una colonia o zona cercana.',
                   style: const TextStyle(
                     color: DaleColores.grisMusgo,
                     fontSize: 11,
@@ -876,14 +1001,10 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     );
   }
 
-  // =========================================================
-  // AVISO DE MODALIDAD
-  // =========================================================
-
   Widget _avisoModalidad() {
     final mensaje = _modalidad == 'Donar'
-        ? 'Tu objeto estará disponible para quien lo necesite, sin costo.'
-        : 'El valor se acordará directamente entre las personas interesadas.';
+        ? 'Tu objeto estará disponible sin costo para quien lo necesite.'
+        : 'Los detalles se acordarán directamente mediante el chat.';
 
     return Container(
       padding: const EdgeInsets.all(15),

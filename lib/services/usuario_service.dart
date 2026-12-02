@@ -18,6 +18,35 @@ class UsuarioService {
     bits: 256,
   );
 
+  RolUsuario _rolDesdeTexto(Object? valor) {
+    switch (valor?.toString().trim().toLowerCase()) {
+      case 'administrador':
+      case 'admin':
+        return RolUsuario.administrador;
+      case 'organizacion':
+      case 'organización':
+        return RolUsuario.organizacion;
+      default:
+        return RolUsuario.usuario;
+    }
+  }
+
+  void _guardarSesionEnMemoria(Map<String, dynamic> usuario) {
+    Sesion.usuarioId = (usuario['id'] as num).toInt();
+    Sesion.nombre = usuario['nombre']?.toString() ?? 'Usuario';
+    Sesion.correo = usuario['correo']?.toString() ?? '';
+    Sesion.municipio = usuario['municipio']?.toString() ?? '';
+    Sesion.rol = _rolDesdeTexto(usuario['rol']);
+  }
+
+  void _limpiarSesionEnMemoria() {
+    Sesion.usuarioId = null;
+    Sesion.nombre = 'Nombre de usuario';
+    Sesion.correo = '';
+    Sesion.municipio = 'Dolores Hidalgo';
+    Sesion.rol = RolUsuario.usuario;
+  }
+
   // Generar sal aleatoria
   List<int> _generarSal() {
     final random = Random.secure();
@@ -209,6 +238,8 @@ class UsuarioService {
       'fecha_inicio': DateTime.now().toIso8601String(),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
 
+    _guardarSesionEnMemoria(usuario);
+
     return usuario;
   }
 
@@ -226,10 +257,13 @@ class UsuarioService {
     ''');
 
     if (resultado.isEmpty) {
+      _limpiarSesionEnMemoria();
       return null;
     }
 
-    return resultado.first;
+    final usuario = resultado.first;
+    _guardarSesionEnMemoria(usuario);
+    return usuario;
   }
 
   // Cerrar sesión
@@ -237,5 +271,43 @@ class UsuarioService {
     final db = await BaseDatos.instance.database;
 
     await db.delete('sesion', where: 'id = ?', whereArgs: [1]);
+    _limpiarSesionEnMemoria();
+  }
+
+  // Úsalo una sola vez para convertir la primera cuenta registrada en admin.
+  // Si ya existe otro administrador activo, la conversión queda bloqueada.
+  Future<void> convertirEnAdministrador(String correo) async {
+    final db = await BaseDatos.instance.database;
+    final correoLimpio = correo.trim().toLowerCase();
+
+    final administradores = await db.query(
+      'usuarios',
+      columns: ['id', 'correo'],
+      where: "activo = 1 AND LOWER(TRIM(rol)) IN ('administrador', 'admin')",
+      limit: 1,
+    );
+
+    if (administradores.isNotEmpty) {
+      final correoAdministrador = administradores.first['correo']
+          ?.toString()
+          .trim()
+          .toLowerCase();
+      if (correoAdministrador == correoLimpio) return;
+
+      throw Exception('Ya existe un administrador activo.');
+    }
+
+    final cantidad = await db.update(
+      'usuarios',
+      {'rol': 'administrador', 'activo': 1},
+      where: 'LOWER(TRIM(correo)) = ?',
+      whereArgs: [correoLimpio],
+    );
+
+    if (cantidad == 0) {
+      throw Exception(
+        'Primero debes registrar la cuenta antes de convertirla en administrador.',
+      );
+    }
   }
 }

@@ -47,6 +47,27 @@ class _PublicarPrecioScreenState extends State<PublicarPrecioScreen> {
   bool _guardando = false;
   bool _obteniendoUbicacion = false;
   bool _zonaDetectada = false;
+  bool _ofreceComprobante = false;
+
+  bool get _categoriaPermiteComprobante {
+    final categoria = widget.categoria
+        .trim()
+        .toLowerCase()
+        .replaceAll('á', 'a')
+        .replaceAll('é', 'e')
+        .replaceAll('í', 'i')
+        .replaceAll('ó', 'o')
+        .replaceAll('ú', 'u')
+        .replaceAll('ü', 'u');
+
+    return categoria == 'autos' ||
+        categoria == 'automoviles' ||
+        categoria == 'motocicletas' ||
+        categoria == 'electronica' ||
+        categoria == 'electronicas' ||
+        categoria == 'bicicleta' ||
+        categoria == 'bicicletas';
+  }
 
   final TextEditingController _precioController = TextEditingController();
 
@@ -303,6 +324,7 @@ class _PublicarPrecioScreenState extends State<PublicarPrecioScreen> {
         colonia: coloniaSeleccionada,
         municipio: Sesion.municipio,
         rutasImagenesTemporales: widget.imagenesTemporales,
+        ofreceComprobante: _categoriaPermiteComprobante && _ofreceComprobante,
       );
 
       if (!mounted) return;
@@ -326,6 +348,60 @@ class _PublicarPrecioScreenState extends State<PublicarPrecioScreen> {
   // =========================================================
   // INTERFAZ PRINCIPAL
   // =========================================================
+
+  Widget _panelComprobante() {
+    if (!_categoriaPermiteComprobante) return const SizedBox.shrink();
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: DaleColores.verdeLima.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: DaleColores.verdeClaro),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.description_outlined, color: DaleColores.verdeBosque),
+              SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  'Comprobante de propiedad',
+                  style: TextStyle(
+                    color: DaleColores.carbon,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          const Text(
+            'Si cuentas con factura, recibo o evidencia de propiedad, puedes indicarlo. El comprador podrá solicitártela mediante el chat. Dale la Vuelta no valida este documento.',
+            style: TextStyle(
+              color: DaleColores.grisMusgo,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Tengo comprobante de propiedad'),
+            subtitle: const Text(
+              'Podrás compartirlo de forma privada por chat.',
+            ),
+            value: _ofreceComprobante,
+            activeThumbColor: DaleColores.verdeBosque,
+            onChanged: (valor) {
+              setState(() => _ofreceComprobante = valor);
+            },
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -595,6 +671,10 @@ class _PublicarPrecioScreenState extends State<PublicarPrecioScreen> {
           ),
 
           const SizedBox(height: 30),
+
+          _panelComprobante(),
+
+          if (_categoriaPermiteComprobante) const SizedBox(height: 20),
 
           SizedBox(
             height: 52,

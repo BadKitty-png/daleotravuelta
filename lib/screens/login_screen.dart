@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/usuario_service.dart';
-import '../models/sesion.dart';
 import 'dashboard_router.dart';
 import 'registro_screen.dart';
 
@@ -19,6 +18,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController();
 
   bool _ocultar = true;
+  bool _iniciandoSesion = false;
 
   // Paleta de Dale la Vuelta
   static const Color verdeBosque = Color(0xFF3D7050);
@@ -42,52 +42,20 @@ class _LoginScreenState extends State<LoginScreen> {
   // ------------------------------------------
   // INICIAR SESIÓN
   // ------------------------------------------
+  Future<void> _entrar() async {
+    if (_iniciandoSesion || !_formKey.currentState!.validate()) return;
 
-  void _entrar() {
-    if (!_formKey.currentState!.validate()) return;
+    setState(() => _iniciandoSesion = true);
 
-    // ACCESO DE ADMINISTRADOR PARA DEMOSTRACIÓN
-    if (_correo.text.trim().toLowerCase() == 'admin@dalelavuelta.com' &&
-        _password.text == 'Admin12345') {
-      Sesion.usuarioId = null;
-      Sesion.nombre = 'Administrador';
-      Sesion.correo = 'admin@dalelavuelta.com';
-      Sesion.municipio = 'Dolores Hidalgo';
-      Sesion.rol = RolUsuario.administrador;
-
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const DashboardRouter()),
-      );
-
-      return;
-    }
-
-    _iniciarSesionNormal();
-  }
-
-  // ------------------------------------------
-  // VALIDAR USUARIO EN SQLITE
-  // ------------------------------------------
-
-  Future<void> _iniciarSesionNormal() async {
     try {
-      final usuario = await UsuarioService.instance.iniciarSesion(
+      await UsuarioService.instance.iniciarSesion(
         correo: _correo.text.trim(),
         password: _password.text,
       );
 
-      Sesion.usuarioId = (usuario['id'] as num).toInt();
-      Sesion.nombre = usuario['nombre'] as String;
-      Sesion.correo = usuario['correo'] as String;
-      Sesion.municipio = usuario['municipio'] as String;
-
-      Sesion.rol = RolUsuario.values.firstWhere(
-        (rol) => rol.name == usuario['rol'],
-      );
-
       if (!mounted) return;
 
-      Navigator.of(context).pushReplacement(
+      await Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const DashboardRouter()),
       );
     } catch (e) {
@@ -99,6 +67,10 @@ class _LoginScreenState extends State<LoginScreen> {
           backgroundColor: Colors.red,
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _iniciandoSesion = false);
+      }
     }
   }
 
@@ -574,7 +546,7 @@ class _LoginScreenState extends State<LoginScreen> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: _entrar,
+          onTap: _iniciandoSesion ? null : _entrar,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
