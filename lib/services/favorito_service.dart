@@ -1,6 +1,5 @@
-import 'package:sqflite/sqflite.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../database/base_datos.dart';
 import '../models/sesion.dart';
 
 class FavoritoService {
@@ -8,193 +7,153 @@ class FavoritoService {
 
   static final FavoritoService instance = FavoritoService._();
 
-  int get _usuarioId {
+  final SupabaseClient _supabase = Supabase.instance.client;
+
+  String get _usuarioId {
     final usuarioId = Sesion.usuarioId;
 
-    if (usuarioId == null) {
+    if (usuarioId == null || usuarioId.isEmpty) {
       throw Exception('Debes iniciar sesión para utilizar favoritos.');
     }
 
     return usuarioId;
   }
 
-  /// Comprueba si una publicación está en los favoritos
-  /// del usuario que inició sesión.
+  // Comprobar si una publicación está en favoritos.
   Future<bool> esFavorito(int publicacionId) async {
-    final db = await BaseDatos.instance.database;
+    final resultado = await _supabase
+        .from('favoritos')
+        .select('publicacion_id')
+        .eq('usuario_id', _usuarioId)
+        .eq('publicacion_id', publicacionId)
+        .maybeSingle();
 
-    final resultado = await db.query(
-      'favoritos',
-      columns: ['publicacion_id'],
-      where: 'usuario_id = ? AND publicacion_id = ?',
-      whereArgs: [_usuarioId, publicacionId],
-      limit: 1,
-    );
-
-    return resultado.isNotEmpty;
+    return resultado != null;
   }
 
-  /// Agrega una publicación a favoritos.
+  // Agregar una publicación a favoritos.
   Future<void> agregarFavorito(int publicacionId) async {
-    final db = await BaseDatos.instance.database;
+    final publicacion = await _supabase
+        .from('publicaciones')
+        .select('id, estado_publicacion')
+        .eq('id', publicacionId)
+        .maybeSingle();
 
-    final publicaciones = await db.query(
-      'publicaciones',
-      columns: ['id', 'estado_publicacion'],
-      where: 'id = ?',
-      whereArgs: [publicacionId],
-      limit: 1,
-    );
-
-    if (publicaciones.isEmpty) {
+    if (publicacion == null) {
       throw Exception('La publicación ya no existe.');
     }
 
-    final estado = publicaciones.first['estado_publicacion']?.toString();
-
-    if (estado != 'activa') {
+    if (publicacion['estado_publicacion'] != 'activa') {
       throw Exception('La publicación ya no está disponible.');
     }
 
-    await db.insert('favoritos', {
-      'usuario_id': _usuarioId,
-      'publicacion_id': publicacionId,
-      'fecha_creacion': DateTime.now().toIso8601String(),
-    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await _supabase
+        .from('favoritos')
+        .upsert(
+          {'usuario_id': _usuarioId, 'publicacion_id': publicacionId},
+          onConflict: 'usuario_id,publicacion_id',
+          ignoreDuplicates: true,
+        );
   }
 
-  /// Elimina una publicación de favoritos.
+  // Eliminar una publicación de favoritos.
   Future<void> eliminarFavorito(int publicacionId) async {
-    final db = await BaseDatos.instance.database;
-
-    await db.delete(
-      'favoritos',
-      where: 'usuario_id = ? AND publicacion_id = ?',
-      whereArgs: [_usuarioId, publicacionId],
-    );
+    await _supabase
+        .from('favoritos')
+        .delete()
+        .eq('usuario_id', _usuarioId)
+        .eq('publicacion_id', publicacionId);
   }
 
-  /// Agrega o elimina un favorito.
-  ///
-  /// Devuelve true cuando quedó agregado.
-  /// Devuelve false cuando quedó eliminado.
+  // Agregar o eliminar un favorito.
+  // true = agregado; false = eliminado.
   Future<bool> alternarFavorito(int publicacionId) async {
-    final db = await BaseDatos.instance.database;
     final usuarioId = _usuarioId;
 
-    return db.transaction((txn) async {
-      final existentes = await txn.query(
-        'favoritos',
-        columns: ['publicacion_id'],
-        where: 'usuario_id = ? AND publicacion_id = ?',
-        whereArgs: [usuarioId, publicacionId],
-        limit: 1,
-      );
+    final existente = await _supabase
+        .from('favoritos')
+        .select('publicacion_id')
+        .eq('usuario_id', usuarioId)
+        .eq('publicacion_id', publicacionId)
+        .maybeSingle();
 
-      if (existentes.isNotEmpty) {
-        await txn.delete(
-          'favoritos',
-          where: 'usuario_id = ? AND publicacion_id = ?',
-          whereArgs: [usuarioId, publicacionId],
-        );
+    if (existente != null) {
+      await _supabase
+          .from('favoritos')
+          .delete()
+          .eq('usuario_id', usuarioId)
+          .eq('publicacion_id', publicacionId);
 
-        return false;
-      }
-
-      final publicaciones = await txn.query(
-        'publicaciones',
-        columns: ['id', 'estado_publicacion'],
-        where: 'id = ?',
-        whereArgs: [publicacionId],
-        limit: 1,
-      );
-
-      if (publicaciones.isEmpty) {
-        throw Exception('La publicación ya no existe.');
-      }
-
-      final estado = publicaciones.first['estado_publicacion']?.toString();
-
-      if (estado != 'activa') {
-        throw Exception('La publicación ya no está disponible.');
-      }
-
-      await txn.insert('favoritos', {
-        'usuario_id': usuarioId,
-        'publicacion_id': publicacionId,
-        'fecha_creacion': DateTime.now().toIso8601String(),
-      }, conflictAlgorithm: ConflictAlgorithm.ignore);
-
-      return true;
-    });
-  }
-
-  /// Obtiene las publicaciones favoritas del usuario
-  /// junto con su fotografía de portada.
-  Future<List<Map<String, dynamic>>> obtenerFavoritos() async {
-    final db = await BaseDatos.instance.database;
-
-    return db.rawQuery(
-      '''
-      SELECT
-        p.*,
-        f.fecha_creacion AS fecha_favorito,
-
-        (
-          SELECT pi.ruta
-          FROM publicacion_imagenes pi
-          WHERE pi.publicacion_id = p.id
-          ORDER BY pi.posicion ASC, pi.id ASC
-          LIMIT 1
-        ) AS imagen_portada
-
-      FROM favoritos f
-
-      INNER JOIN publicaciones p
-        ON p.id = f.publicacion_id
-
-      WHERE f.usuario_id = ?
-        AND p.estado_publicacion = ?
-
-      ORDER BY f.fecha_creacion DESC
-      ''',
-      [_usuarioId, 'activa'],
-    );
-  }
-
-  /// Devuelve la cantidad de favoritos del usuario actual.
-  Future<int> contarFavoritos() async {
-    final db = await BaseDatos.instance.database;
-
-    final resultado = await db.rawQuery(
-      '''
-      SELECT COUNT(*) AS total
-      FROM favoritos f
-
-      INNER JOIN publicaciones p
-        ON p.id = f.publicacion_id
-
-      WHERE f.usuario_id = ?
-        AND p.estado_publicacion = ?
-      ''',
-      [_usuarioId, 'activa'],
-    );
-
-    if (resultado.isEmpty) {
-      return 0;
+      return false;
     }
 
-    return (resultado.first['total'] as num?)?.toInt() ?? 0;
+    await agregarFavorito(publicacionId);
+    return true;
   }
 
-  /// Elimina todos los favoritos del usuario actual.
-  Future<void> eliminarTodos() async {
-    final db = await BaseDatos.instance.database;
+  // Obtener publicaciones favoritas y sus fotografías.
+  Future<List<Map<String, dynamic>>> obtenerFavoritos() async {
+    final favoritos = await _supabase
+        .from('favoritos')
+        .select()
+        .eq('usuario_id', _usuarioId)
+        .order('fecha_creacion', ascending: false);
 
-    await db.delete(
-      'favoritos',
-      where: 'usuario_id = ?',
-      whereArgs: [_usuarioId],
-    );
+    final resultado = <Map<String, dynamic>>[];
+
+    for (final favorito in favoritos) {
+      final publicacion = await _supabase
+          .from('publicaciones')
+          .select()
+          .eq('id', favorito['publicacion_id'])
+          .eq('estado_publicacion', 'activa')
+          .maybeSingle();
+
+      if (publicacion == null) continue;
+
+      final imagenes = await _supabase
+          .from('publicacion_imagenes')
+          .select('ruta')
+          .eq('publicacion_id', favorito['publicacion_id'])
+          .order('posicion', ascending: true);
+
+      resultado.add({
+        ...publicacion,
+        'fecha_favorito': favorito['fecha_creacion'],
+        'imagen_portada': imagenes.isEmpty ? null : imagenes.first['ruta'],
+      });
+    }
+
+    return resultado;
+  }
+
+  // Contar favoritos activos.
+  Future<int> contarFavoritos() async {
+    final favoritos = await _supabase
+        .from('favoritos')
+        .select('publicacion_id')
+        .eq('usuario_id', _usuarioId);
+
+    int total = 0;
+
+    for (final favorito in favoritos) {
+      final publicacion = await _supabase
+          .from('publicaciones')
+          .select('id')
+          .eq('id', favorito['publicacion_id'])
+          .eq('estado_publicacion', 'activa')
+          .maybeSingle();
+
+      if (publicacion != null) {
+        total++;
+      }
+    }
+
+    return total;
+  }
+
+  // Eliminar todos los favoritos del usuario.
+  Future<void> eliminarTodos() async {
+    await _supabase.from('favoritos').delete().eq('usuario_id', _usuarioId);
   }
 }

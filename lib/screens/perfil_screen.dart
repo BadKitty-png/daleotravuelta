@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../database/base_datos.dart';
 import '../models/sesion.dart';
 import '../services/publicacion_service.dart';
+import '../services/usuario_service.dart';
+import '../services/calificacion_service.dart';
 import '../widgets/estilo_app.dart';
 import 'editar_publicacion_screen.dart';
 import 'favoritos_screen.dart';
@@ -37,31 +38,27 @@ class _PerfilScreenState extends State<PerfilScreen> {
     try {
       final usuarioId = Sesion.usuarioId;
 
-      if (usuarioId == null) {
+      if (usuarioId == null || usuarioId.isEmpty) {
         throw Exception('No hay un usuario activo.');
       }
 
-      final db = await BaseDatos.instance.database;
+      final usuario = await UsuarioService.instance.obtenerSesion();
 
-      final usuarios = await db.query(
-        'usuarios',
-        where: 'id = ? AND activo = ?',
-        whereArgs: [usuarioId, 1],
-        limit: 1,
-      );
-
-      if (usuarios.isEmpty) {
+      if (usuario == null) {
         throw Exception('No se encontró el usuario activo.');
       }
-
-      final usuario = usuarios.first;
 
       final publicaciones = await PublicacionService.instance
           .obtenerMisPublicaciones(usuarioId: usuarioId);
 
+      final ecoPuntos = await CalificacionService.instance.obtenerEcoPuntos(
+        usuarioId: usuarioId,
+      );
+
       if (!mounted) return;
 
       setState(() {
+        Sesion.usuarioId = usuario['id']?.toString();
         Sesion.nombre = usuario['nombre']?.toString() ?? '';
         Sesion.correo = usuario['correo']?.toString() ?? '';
         Sesion.municipio = usuario['municipio']?.toString() ?? '';
@@ -75,7 +72,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
 
         _publicaciones = publicaciones;
         _totalPublicaciones = publicaciones.length;
-        _ecoPuntos = (usuario['eco_puntos'] as num?)?.toInt() ?? 0;
+        _ecoPuntos = ecoPuntos;
         _cargando = false;
       });
     } catch (error) {
@@ -513,7 +510,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
   ) async {
     final usuarioId = Sesion.usuarioId;
 
-    if (usuarioId == null) {
+    if (usuarioId == null || usuarioId.isEmpty) {
       _mostrarMensaje('No hay una sesión activa.');
       return;
     }
@@ -525,7 +522,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
       return;
     }
 
-    // Cerrar la hoja de publicaciones.
     if (mounted && Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
     }
@@ -536,7 +532,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
         vendedorId: usuarioId,
         titulo: publicacion['titulo']?.toString() ?? 'Publicación',
       );
-
       return;
     }
 
@@ -568,7 +563,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
 
   Future<void> _seleccionarComprador({
     required int publicacionId,
-    required int vendedorId,
+    required String vendedorId,
     required String titulo,
   }) async {
     try {
@@ -587,7 +582,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
         return;
       }
 
-      final compradorId = await showModalBottomSheet<int>(
+      final compradorId = await showModalBottomSheet<String>(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
@@ -661,7 +656,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
                       itemBuilder: (context, index) {
                         final comprador = compradores[index];
 
-                        final id = (comprador['id'] as num?)?.toInt();
+                        final id = comprador['id']?.toString();
 
                         final nombre =
                             comprador['nombre']?.toString() ?? 'Usuario';
@@ -749,7 +744,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
       }
 
       final comprador = compradores.firstWhere(
-        (elemento) => (elemento['id'] as num?)?.toInt() == compradorId,
+        (elemento) => elemento['id']?.toString() == compradorId,
       );
 
       final nombreComprador = comprador['nombre']?.toString() ?? 'el comprador';
@@ -843,9 +838,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
     if (!confirmar) return;
 
     try {
-      final db = await BaseDatos.instance.database;
-
-      await db.delete('sesion', where: 'id = ?', whereArgs: [1]);
+      await UsuarioService.instance.cerrarSesion();
 
       Sesion.usuarioId = null;
       Sesion.nombre = 'Nombre de usuario';
@@ -936,7 +929,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
                             }
                           },
                         ),
-
                         const SizedBox(height: 10),
                         _opcion(
                           icono: Icons.eco_outlined,
@@ -950,7 +942,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
                             );
                           },
                         ),
-
                         const SizedBox(height: 25),
                         _construirCerrarSesion(),
                         const SizedBox(height: 15),

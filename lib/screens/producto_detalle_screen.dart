@@ -38,7 +38,7 @@ class ProductoDetalleScreen extends StatelessWidget {
     if (titulo.contains('silla') || titulo.contains('mueble')) {
       return Icons.chair_alt_rounded;
     }
-    if (titulo.contains('audÃ­fonos')) {
+    if (titulo.contains('audífonos')) {
       return Icons.headphones_rounded;
     }
     if (titulo.contains('uniforme') || titulo.contains('ropa')) {
@@ -52,7 +52,7 @@ class ProductoDetalleScreen extends StatelessWidget {
     if (Sesion.usuarioId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Debes iniciar sesiÃ³n para contactar al propietario.'),
+          content: Text('Debes iniciar sesión para contactar al propietario.'),
         ),
       );
       return;
@@ -62,7 +62,7 @@ class ProductoDetalleScreen extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Esta publicaciÃ³n todavÃ­a no estÃ¡ vinculada a un usuario.',
+            'Esta publicación todavía no está vinculada a un usuario.',
           ),
         ),
       );
@@ -73,7 +73,7 @@ class ProductoDetalleScreen extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Esta es tu publicaciÃ³n. No puedes contactarte contigo mismo.',
+            'Esta es tu publicación. No puedes contactarte contigo mismo.',
           ),
         ),
       );
@@ -147,7 +147,6 @@ class ProductoDetalleScreen extends StatelessWidget {
             producto: producto,
             iconoProvisional: _iconoProducto(),
           ),
-
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
             child: Column(
@@ -159,7 +158,7 @@ class ProductoDetalleScreen extends StatelessWidget {
                     vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: colorModalidad.withOpacity(0.12),
+                    color: colorModalidad.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: Text(
@@ -172,9 +171,7 @@ class ProductoDetalleScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 12),
-
                 Text(
                   producto.titulo,
                   style: const TextStyle(
@@ -184,9 +181,7 @@ class ProductoDetalleScreen extends StatelessWidget {
                     fontFamily: 'Roboto',
                   ),
                 ),
-
                 const SizedBox(height: 8),
-
                 Text(
                   producto.precio,
                   style: const TextStyle(
@@ -196,11 +191,9 @@ class ProductoDetalleScreen extends StatelessWidget {
                     fontFamily: 'Roboto',
                   ),
                 ),
-
                 const SizedBox(height: 20),
-
                 const Text(
-                  'DescripciÃ³n',
+                  'Descripción',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
@@ -209,7 +202,6 @@ class ProductoDetalleScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 7),
-
                 Text(
                   producto.descripcion,
                   style: const TextStyle(
@@ -219,11 +211,9 @@ class ProductoDetalleScreen extends StatelessWidget {
                     fontFamily: 'Roboto',
                   ),
                 ),
-
                 const SizedBox(height: 22),
-
                 const Text(
-                  'InformaciÃ³n del producto',
+                  'Información del producto',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
@@ -232,29 +222,21 @@ class ProductoDetalleScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-
                 if (producto.ofreceComprobante) ...[
                   _panelComprobante(context),
                   const SizedBox(height: 10),
                 ],
-
                 _informacionCard(
                   icono: Icons.person_outline_rounded,
                   titulo: 'Vendedor',
-                  detalle: 'Acuerda la operaciÃ³n directamente por chat.',
+                  detalle: 'Acuerda la operación directamente por chat.',
                   color: DaleColores.ambar,
                 ),
-
                 const SizedBox(height: 24),
-
                 _DatosProductoDesplegables(producto: producto),
-
                 const SizedBox(height: 18),
-
                 _PanelCalificacionProducto(publicacionId: producto.id),
-
                 const SizedBox(height: 24),
-
                 SizedBox(
                   width: double.infinity,
                   height: 52,
@@ -317,7 +299,7 @@ class ProductoDetalleScreen extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            'El vendedor indicÃ³ que cuenta con factura, recibo o evidencia de propiedad. SolicÃ­tala de forma privada antes de acordar la operaciÃ³n.',
+            'El vendedor indicó que cuenta con factura, recibo o evidencia de propiedad. Solicítala de forma privada antes de acordar la operación.',
             style: TextStyle(
               color: DaleColores.grisMusgo,
               fontSize: 12,
@@ -380,7 +362,7 @@ class ProductoDetalleScreen extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
+              color: color.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
             child: Icon(icono, color: color),
@@ -492,19 +474,19 @@ class _DatosProductoDesplegablesState
                     ),
                     child: Column(
                       children: [
-                        _dato('CategorÃ­a', producto.categoria),
+                        _dato('Categoría', producto.categoria),
                         _dato('Modalidad', producto.modalidad),
                         _dato('Marca', producto.marca),
                         _dato('Modelo', producto.modelo),
-                        _dato('AÃ±o', producto.anio?.toString()),
+                        _dato('Año', producto.anio?.toString()),
                         _dato('Talla', producto.talla),
                         _dato('Estado', producto.estadoProducto),
-                        _dato('NÃºmero de serie', producto.numeroSerie),
-                        _dato('CaracterÃ­sticas', producto.caracteristicas),
-                        _dato('UbicaciÃ³n', ubicacion),
+                        _dato('Número de serie', producto.numeroSerie),
+                        _dato('Características', producto.caracteristicas),
+                        _dato('Ubicación', ubicacion),
                         _dato(
                           'Acepta ofertas',
-                          producto.aceptaOfertas ? 'SÃ­' : 'No',
+                          producto.aceptaOfertas ? 'Sí' : 'No',
                         ),
                         _dato('Precio', producto.precio),
                       ],
@@ -662,7 +644,7 @@ class _GaleriaProductoState extends State<_GaleriaProducto> {
                         decoration: BoxDecoration(
                           color: seleccionada
                               ? DaleColores.verdeBosque
-                              : Colors.white.withOpacity(0.85),
+                              : Colors.white.withValues(alpha: 0.85),
                           borderRadius: BorderRadius.circular(10),
                           boxShadow: const [
                             BoxShadow(color: Colors.black26, blurRadius: 3),
@@ -720,8 +702,8 @@ class _GaleriaProductoState extends State<_GaleriaProducto> {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            DaleColores.verdeLima.withOpacity(0.35),
-            DaleColores.verdeLima.withOpacity(0.12),
+            DaleColores.verdeLima.withValues(alpha: 0.35),
+            DaleColores.verdeLima.withValues(alpha: 0.12),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -793,18 +775,22 @@ class _PanelCalificacionProductoState
       final publicacion = await PublicacionService.instance
           .obtenerPublicacionPorId(publicacionId: id);
       if (publicacion == null) {
-        throw Exception('No se encontrÃ³ la publicaciÃ³n.');
+        throw Exception('No se encontró la publicación.');
       }
 
-      final vendedorId = (publicacion['usuario_id'] as num?)?.toInt();
+      // En Supabase, usuario_id es un UUID (String), no un entero.
+      final vendedorId = publicacion['usuario_id']?.toString();
+
       final calificacion = await CalificacionService.instance
           .obtenerCalificacionPublicacion(publicacionId: id);
+
       var resumen = <String, dynamic>{
         'eco_puntos': 0,
         'total_calificaciones': 0,
         'promedio_hojitas': 0.0,
       };
-      if (vendedorId != null) {
+
+      if (vendedorId != null && vendedorId.isNotEmpty) {
         resumen = await CalificacionService.instance.obtenerResumenVendedor(
           vendedorId: vendedorId,
         );
@@ -812,6 +798,7 @@ class _PanelCalificacionProductoState
 
       var puede = false;
       final usuarioId = Sesion.usuarioId;
+
       if (usuarioId != null) {
         puede = await CalificacionService.instance.puedeCalificar(
           publicacionId: id,
@@ -820,6 +807,7 @@ class _PanelCalificacionProductoState
       }
 
       if (!mounted) return;
+
       setState(() {
         _publicacion = publicacion;
         _calificacion = calificacion;
@@ -831,7 +819,9 @@ class _PanelCalificacionProductoState
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() => _cargando = false);
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
       );
@@ -841,6 +831,7 @@ class _PanelCalificacionProductoState
   Future<void> _calificar() async {
     final id = widget.publicacionId;
     final compradorId = Sesion.usuarioId;
+
     if (id == null || compradorId == null) return;
 
     final comentario = TextEditingController();
@@ -863,7 +854,7 @@ class _PanelCalificacionProductoState
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text(
-                  'Cada hojita darÃ¡ un eco-punto al vendedor.',
+                  'Cada hojita dará un eco-punto al vendedor.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: DaleColores.grisMusgo),
                 ),
@@ -872,6 +863,7 @@ class _PanelCalificacionProductoState
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: List.generate(5, (index) {
                     final valor = index + 1;
+
                     return IconButton(
                       onPressed: guardando
                           ? null
@@ -933,7 +925,9 @@ class _PanelCalificacionProductoState
                         );
                         return;
                       }
+
                       actualizar(() => guardando = true);
+
                       try {
                         await CalificacionService.instance.calificarPublicacion(
                           publicacionId: id,
@@ -941,12 +935,15 @@ class _PanelCalificacionProductoState
                           hojitas: hojitas,
                           comentario: comentario.text,
                         );
+
                         if (dialogContext.mounted) {
                           Navigator.pop(dialogContext, true);
                         }
                       } catch (e) {
                         if (!dialogContext.mounted) return;
+
                         actualizar(() => guardando = false);
+
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
@@ -974,12 +971,15 @@ class _PanelCalificacionProductoState
     );
 
     comentario.dispose();
+
     if (enviada == true) {
       await _cargar();
+
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('CalificaciÃ³n enviada y eco-puntos agregados.'),
+          content: Text('Calificación enviada y eco-puntos agregados.'),
         ),
       );
     }
@@ -990,6 +990,7 @@ class _PanelCalificacionProductoState
     if (widget.publicacionId == null || _publicacion == null && !_cargando) {
       return const SizedBox.shrink();
     }
+
     if (_cargando) {
       return const Center(
         child: CircularProgressIndicator(color: DaleColores.verdeBosque),
@@ -1011,7 +1012,7 @@ class _PanelCalificacionProductoState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'ReputaciÃ³n del vendedor',
+            'Reputación del vendedor',
             style: TextStyle(
               color: DaleColores.carbon,
               fontSize: 16,

@@ -1,6 +1,5 @@
-import 'package:sqflite/sqflite.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../database/base_datos.dart';
 import '../models/sesion.dart';
 
 class ChatService {
@@ -8,37 +7,33 @@ class ChatService {
 
   static final ChatService instance = ChatService._();
 
-  int get _miUsuarioId {
+  final SupabaseClient _supabase = Supabase.instance.client;
+
+  String get _miUsuarioId {
     final id = Sesion.usuarioId;
 
-    if (id == null) {
+    if (id == null || id.isEmpty) {
       throw Exception('Debes iniciar sesión para usar el chat.');
     }
 
     return id;
   }
 
-  Future<String> obtenerNombreUsuario(int usuarioId) async {
-    final db = await BaseDatos.instance.database;
+  // Obtener el nombre de otro usuario.
+  Future<String> obtenerNombreUsuario(String usuarioId) async {
+    final resultado = await _supabase
+        .from('perfiles')
+        .select('nombre')
+        .eq('id', usuarioId)
+        .maybeSingle();
 
-    final resultado = await db.query(
-      'usuarios',
-      columns: ['nombre'],
-      where: 'id = ?',
-      whereArgs: [usuarioId],
-      limit: 1,
-    );
-
-    if (resultado.isEmpty) {
-      return 'Usuario';
-    }
-
-    return resultado.first['nombre'] as String? ?? 'Usuario';
+    return resultado?['nombre']?.toString() ?? 'Usuario';
   }
 
+  // Crear una conversación o recuperar una existente.
   Future<int> crearORecuperarConversacion({
     required int publicacionId,
-    required int vendedorId,
+    required String vendedorId,
   }) async {
     final compradorId = _miUsuarioId;
 
@@ -46,119 +41,119 @@ class ChatService {
       throw Exception('No puedes iniciar un chat contigo mismo.');
     }
 
-    final db = await BaseDatos.instance.database;
+    final existente = await _supabase
+        .from('conversaciones')
+        .select('id')
+        .eq('publicacion_id', publicacionId)
+        .eq('comprador_id', compradorId)
+        .eq('vendedor_id', vendedorId)
+        .maybeSingle();
 
-    final existentes = await db.query(
-      'conversaciones',
-      columns: ['id'],
-      where: '''
-        publicacion_id = ?
-        AND comprador_id = ?
-        AND vendedor_id = ?
-      ''',
-      whereArgs: [publicacionId, compradorId, vendedorId],
-      limit: 1,
-    );
-
-    if (existentes.isNotEmpty) {
-      return (existentes.first['id'] as num).toInt();
+    if (existente != null) {
+      return (existente['id'] as num).toInt();
     }
 
-    final ahora = DateTime.now().toIso8601String();
+    final ahora = DateTime.now().toUtc().toIso8601String();
 
-    return db.insert('conversaciones', {
-      'publicacion_id': publicacionId,
-      'comprador_id': compradorId,
-      'vendedor_id': vendedorId,
-      'fecha_creacion': ahora,
-      'ultima_actividad': ahora,
-    }, conflictAlgorithm: ConflictAlgorithm.abort);
+    final nueva = await _supabase
+        .from('conversaciones')
+        .insert({
+          'publicacion_id': publicacionId,
+          'comprador_id': compradorId,
+          'vendedor_id': vendedorId,
+          'fecha_creacion': ahora,
+          'ultima_actividad': ahora,
+        })
+        .select('id')
+        .single();
+
+    return (nueva['id'] as num).toInt();
   }
 
+  // Obtener las conversaciones del usuario actual.
   Future<List<Map<String, dynamic>>> obtenerConversaciones() async {
-    final db = await BaseDatos.instance.database;
     final usuarioId = _miUsuarioId;
 
-    return db.rawQuery(
-      '''
-      SELECT
-        c.id,
-        c.publicacion_id,
-        c.comprador_id,
-        c.vendedor_id,
-        c.ultima_actividad,
-        p.titulo AS publicacion_titulo,
+    final conversaciones = await _supabase
+        .from('conversaciones')
+        .select()
+        .or('comprador_id.eq.$usuarioId,vendedor_id.eq.$usuarioId')
+        .order('ultima_actividad', ascending: false);
 
-        CASE
-          WHEN c.comprador_id = ? THEN vendedor.nombre
-          ELSE comprador.nombre
-        END AS otro_nombre,
+    final resultado = <Map<String, dynamic>>[];
 
-        CASE
-          WHEN c.comprador_id = ? THEN c.vendedor_id
-          ELSE c.comprador_id
-        END AS otro_usuario_id,
+    for (final conversacion in conversaciones) {
+      final compradorId = conversacion['comprador_id'].toString();
+      final vendedorId = conversacion['vendedor_id'].toString();
 
-        (
-          SELECT m.texto
-          FROM mensajes m
-          WHERE m.conversacion_id = c.id
-          ORDER BY m.fecha_envio DESC
-          LIMIT 1
-        ) AS ultimo_mensaje,
+      final esComprador = compradorId == usuarioId;
+      final otroUsuarioId = esComprador ? vendedorId : compradorId;
 
-        (
-          SELECT COUNT(*)
-          FROM mensajes m
-          WHERE m.conversacion_id = c.id
-            AND m.autor_id != ?
-            AND m.leido = 0
-        ) AS no_leidos
+      final publicacion = await _supabase
+          .from('publicaciones')
+          .select('titulo')
+          .eq('id', conversacion['publicacion_id'])
+          .maybeSingle();
 
-      FROM conversaciones c
+      final perfil = await _supabase
+          .from('perfiles')
+          .select('nombre')
+          .eq('id', otroUsuarioId)
+          .maybeSingle();
 
-      INNER JOIN usuarios comprador
-        ON comprador.id = c.comprador_id
+      final mensajes = await _supabase
+          .from('mensajes')
+          .select('texto, autor_id, leido, fecha_envio')
+          .eq('conversacion_id', conversacion['id'])
+          .order('fecha_envio', ascending: false);
 
-      INNER JOIN usuarios vendedor
-        ON vendedor.id = c.vendedor_id
+      final noLeidos = mensajes.where((mensaje) {
+        return mensaje['autor_id'].toString() != usuarioId &&
+            mensaje['leido'] == false;
+      }).length;
 
-      LEFT JOIN publicaciones p
-        ON p.id = c.publicacion_id
+      resultado.add({
+        ...conversacion,
+        'publicacion_titulo': publicacion?['titulo'] ?? 'Publicación',
+        'otro_nombre': perfil?['nombre'] ?? 'Usuario',
+        'otro_usuario_id': otroUsuarioId,
+        'ultimo_mensaje': mensajes.isEmpty ? null : mensajes.first['texto'],
+        'no_leidos': noLeidos,
+      });
+    }
 
-      WHERE c.comprador_id = ?
-         OR c.vendedor_id = ?
-
-      ORDER BY c.ultima_actividad DESC
-      ''',
-      [usuarioId, usuarioId, usuarioId, usuarioId, usuarioId],
-    );
+    return resultado;
   }
 
+  // Obtener mensajes de una conversación.
   Future<List<Map<String, dynamic>>> obtenerMensajes(int conversacionId) async {
     await _comprobarParticipante(conversacionId);
 
-    final db = await BaseDatos.instance.database;
+    final mensajes = await _supabase
+        .from('mensajes')
+        .select()
+        .eq('conversacion_id', conversacionId)
+        .order('fecha_envio', ascending: true);
 
-    return db.rawQuery(
-      '''
-      SELECT
-        m.id,
-        m.conversacion_id,
-        m.autor_id,
-        m.texto,
-        m.fecha_envio,
-        m.leido,
-        u.nombre AS autor_nombre
-      FROM mensajes m
-      INNER JOIN usuarios u ON u.id = m.autor_id
-      WHERE m.conversacion_id = ?
-      ORDER BY m.fecha_envio ASC
-      ''',
-      [conversacionId],
-    );
+    final resultado = <Map<String, dynamic>>[];
+
+    for (final mensaje in mensajes) {
+      final perfil = await _supabase
+          .from('perfiles')
+          .select('nombre')
+          .eq('id', mensaje['autor_id'])
+          .maybeSingle();
+
+      resultado.add({
+        ...mensaje,
+        'autor_nombre': perfil?['nombre'] ?? 'Usuario',
+      });
+    }
+
+    return resultado;
   }
 
+  // Enviar un mensaje.
   Future<void> enviarMensaje({
     required int conversacionId,
     required String texto,
@@ -173,59 +168,46 @@ class ChatService {
 
     await _comprobarParticipante(conversacionId);
 
-    final db = await BaseDatos.instance.database;
-    final ahora = DateTime.now().toIso8601String();
+    final ahora = DateTime.now().toUtc().toIso8601String();
 
-    await db.transaction((txn) async {
-      await txn.insert('mensajes', {
-        'conversacion_id': conversacionId,
-        'autor_id': _miUsuarioId,
-        'texto': contenido,
-        'fecha_envio': ahora,
-        'leido': 0,
-      });
-
-      await txn.update(
-        'conversaciones',
-        {'ultima_actividad': ahora},
-        where: 'id = ?',
-        whereArgs: [conversacionId],
-      );
+    await _supabase.from('mensajes').insert({
+      'conversacion_id': conversacionId,
+      'autor_id': _miUsuarioId,
+      'texto': contenido,
+      'fecha_envio': ahora,
+      'leido': false,
     });
+
+    await _supabase
+        .from('conversaciones')
+        .update({'ultima_actividad': ahora})
+        .eq('id', conversacionId);
   }
 
+  // Marcar como leídos los mensajes recibidos.
   Future<void> marcarComoLeidos(int conversacionId) async {
     await _comprobarParticipante(conversacionId);
 
-    final db = await BaseDatos.instance.database;
-
-    await db.update(
-      'mensajes',
-      {'leido': 1},
-      where: '''
-        conversacion_id = ?
-        AND autor_id != ?
-        AND leido = 0
-      ''',
-      whereArgs: [conversacionId, _miUsuarioId],
-    );
+    await _supabase
+        .from('mensajes')
+        .update({'leido': true})
+        .eq('conversacion_id', conversacionId)
+        .neq('autor_id', _miUsuarioId)
+        .eq('leido', false);
   }
 
+  // Comprobar que el usuario pertenece a la conversación.
   Future<void> _comprobarParticipante(int conversacionId) async {
-    final db = await BaseDatos.instance.database;
+    final usuarioId = _miUsuarioId;
 
-    final resultado = await db.query(
-      'conversaciones',
-      columns: ['id'],
-      where: '''
-        id = ?
-        AND (comprador_id = ? OR vendedor_id = ?)
-      ''',
-      whereArgs: [conversacionId, _miUsuarioId, _miUsuarioId],
-      limit: 1,
-    );
+    final resultado = await _supabase
+        .from('conversaciones')
+        .select('id')
+        .eq('id', conversacionId)
+        .or('comprador_id.eq.$usuarioId,vendedor_id.eq.$usuarioId')
+        .maybeSingle();
 
-    if (resultado.isEmpty) {
+    if (resultado == null) {
       throw Exception('No tienes acceso a esta conversación.');
     }
   }

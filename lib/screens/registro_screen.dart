@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'documentos_legales_screen.dart';
-
-import '../services/usuario_service.dart'; //Import para base de datos
-
+import '../services/usuario_service.dart';
 import '../models/sesion.dart';
 import 'dashboard_router.dart';
 
@@ -35,7 +33,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
   bool _errorTerminos = false;
   bool _ocultarPassword = true;
   bool _ocultarConfirmar = true;
-  bool _guardando = false; //NUeva funcion version prueba
+  bool _guardando = false;
 
   static const Color verde = Color(0xFF3D7050);
   static const Color verdeClaro = Color(0xFF4F8A65);
@@ -56,6 +54,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
     super.dispose();
   }
 
+  // REGISTRO CON SUPABASE
   Future<void> _crear() async {
     if (_guardando) return;
 
@@ -72,7 +71,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
     });
 
     try {
-      // Registrar cuenta en SQLite
+      // Crear cuenta en Supabase Auth y registrar su perfil.
       await UsuarioService.instance.registrarUsuario(
         nombre: _nombre.text.trim(),
         correo: _correo.text.trim(),
@@ -81,7 +80,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
         rol: _rol.name,
       );
 
-      // Iniciar sesión automáticamente y recuperar el usuario guardado.
+      // Iniciar sesión con la cuenta recién creada.
       final usuario = await UsuarioService.instance.iniciarSesion(
         correo: _correo.text.trim(),
         password: _password.text,
@@ -89,19 +88,26 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
       if (!mounted) return;
 
-      // Guardar la sesión completa, incluido el ID usado por los chats.
-      Sesion.usuarioId = (usuario['id'] as num).toInt();
-      Sesion.nombre = usuario['nombre'] as String;
-      Sesion.correo = usuario['correo'] as String;
-      Sesion.municipio = usuario['municipio'] as String;
+      // Guardar la sesión. Supabase utiliza UUID (String).
+      Sesion.usuarioId = usuario['id']?.toString();
+      Sesion.nombre = usuario['nombre']?.toString() ?? '';
+      Sesion.correo = usuario['correo']?.toString() ?? '';
+      Sesion.municipio = usuario['municipio']?.toString() ?? _municipio!;
+
       Sesion.rol = RolUsuario.values.firstWhere(
-        (rol) => rol.name == usuario['rol'],
+        (rol) => rol.name == usuario['rol']?.toString(),
+        orElse: () => RolUsuario.usuario,
       );
 
-      // Ir al panel correspondiente
+      // Comprobar que la sesión tenga un UUID.
+      if (Sesion.usuarioId == null || Sesion.usuarioId!.isEmpty) {
+        throw Exception('No se pudo recuperar el ID de tu cuenta.');
+      }
+
+      // Ir al panel correspondiente.
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const DashboardRouter()),
-        (r) => false,
+        (route) => false,
       );
     } catch (e) {
       if (!mounted) return;
@@ -134,7 +140,6 @@ class _RegistroScreenState extends State<RegistroScreen> {
           child: Column(
             children: [
               _construirHero(),
-
               Transform.translate(
                 offset: const Offset(0, -30),
                 child: Padding(
@@ -142,7 +147,6 @@ class _RegistroScreenState extends State<RegistroScreen> {
                   child: _construirFormulario(),
                 ),
               ),
-
               const SizedBox(height: 5),
               _construirInsignia(),
               const SizedBox(height: 25),
@@ -298,7 +302,6 @@ class _RegistroScreenState extends State<RegistroScreen> {
               'Forma parte de una comunidad que transforma el consumo.',
               style: estilo.copyWith(fontSize: 12, color: gris),
             ),
-
             const SizedBox(height: 24),
 
             _etiqueta('Nombre completo'),
@@ -327,9 +330,13 @@ class _RegistroScreenState extends State<RegistroScreen> {
               decoration: _decoracion(Icons.email_outlined, 'tu@correo.com'),
               validator: (v) {
                 final t = v?.trim() ?? '';
+
                 if (t.isEmpty) return 'Escribe tu correo';
-                final ok = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(t);
-                return ok ? null : 'Correo no válido';
+
+                final valido = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                    .hasMatch(t);
+
+                return valido ? null : 'Correo no válido';
               },
             ),
 
@@ -363,7 +370,9 @@ class _RegistroScreenState extends State<RegistroScreen> {
                 if (v == null || v.isEmpty) {
                   return 'Escribe una contraseña';
                 }
+
                 if (v.length < 8) return 'Mínimo 8 caracteres';
+
                 return null;
               },
             ),
@@ -402,7 +411,6 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
             _etiqueta('Tu municipio'),
             const SizedBox(height: 8),
-
             DropdownButtonFormField<String>(
               value: _municipio,
               isExpanded: true,
@@ -421,7 +429,6 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
             const SizedBox(height: 26),
 
-            // ROL
             Text(
               '¿Cómo usarás la app?',
               style: estilo.copyWith(
@@ -437,11 +444,10 @@ class _RegistroScreenState extends State<RegistroScreen> {
             ),
             const SizedBox(height: 13),
 
-            ...[RolUsuario.usuario, RolUsuario.organizacion].map(_construirRol),
+            _construirRol(RolUsuario.usuario),
+            _construirRol(RolUsuario.organizacion),
 
             const SizedBox(height: 15),
-
-            // TÉRMINOS
 
             // DOCUMENTOS LEGALES
             Container(
@@ -461,10 +467,8 @@ class _RegistroScreenState extends State<RegistroScreen> {
                       color: verde,
                     ),
                   ),
-
                   const SizedBox(height: 10),
 
-                  // Botón para leer privacidad
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
@@ -489,7 +493,6 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
                   const SizedBox(height: 7),
 
-                  // Botón para leer términos
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
@@ -514,7 +517,6 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
                   const SizedBox(height: 10),
 
-                  // Casilla de aceptación
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
@@ -550,7 +552,6 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
             const SizedBox(height: 22),
 
-            // BOTÓN
             _construirBoton(),
 
             const SizedBox(height: 18),
@@ -625,6 +626,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
     final seleccionado = _rol == r;
 
     IconData icono;
+
     switch (r) {
       case RolUsuario.usuario:
         icono = Icons.person_outline_rounded;
@@ -781,6 +783,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
     );
   }
 
+  // DOCUMENTOS LEGALES
   void _abrirDocumento(String titulo, String contenido) {
     Navigator.push(
       context,
@@ -796,15 +799,19 @@ class RegistroCurvaClipper extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
     final path = Path();
+
     path.lineTo(0, size.height - 30);
+
     path.quadraticBezierTo(
       size.width * 0.5,
       size.height + 20,
       size.width,
       size.height - 30,
     );
+
     path.lineTo(size.width, 0);
     path.close();
+
     return path;
   }
 

@@ -1,6 +1,5 @@
-import 'package:sqflite/sqflite.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../database/base_datos.dart';
 import 'imagen_service.dart';
 
 class PublicacionService {
@@ -8,9 +7,15 @@ class PublicacionService {
 
   PublicacionService._init();
 
+  final SupabaseClient _supabase = Supabase.instance.client;
+
+  // ---------------------------------------------------------
+  // ACTUALIZAR PUBLICACIÓN
+  // ---------------------------------------------------------
+
   Future<int> actualizarPublicacion({
     required int publicacionId,
-    required int usuarioId,
+    required String usuarioId,
     required String categoria,
     required String modalidad,
     required String titulo,
@@ -31,187 +36,120 @@ class PublicacionService {
     String? referencia,
     bool ofreceComprobante = false,
   }) async {
-    final Database db = await BaseDatos.instance.database;
+    _validarUsuario(usuarioId);
 
     final comprobanteDisponible =
         _categoriaPermiteComprobante(categoria) && ofreceComprobante;
 
-    return db.update(
-      'publicaciones',
-      <String, Object?>{
-        'categoria': categoria.trim(),
-        'modalidad': modalidad.trim(),
-        'titulo': titulo.trim(),
-        'marca': _textoOpcional(marca),
-        'modelo': _textoOpcional(modelo),
-        'anio': anio,
-        'talla': _textoOpcional(talla),
-        'estado_producto': estadoProducto.trim(),
-        'descripcion': descripcion.trim(),
-        'numero_serie': _textoOpcional(numeroSerie),
-        'caracteristicas': _textoOpcional(caracteristicas),
-        'acepta_ofertas': aceptaOfertas ? 1 : 0,
-        'precio': precio,
-        'colonia': _textoOpcional(colonia),
-        'municipio': municipio.trim(),
-        'latitud': latitud,
-        'longitud': longitud,
-        'referencia': _textoOpcional(referencia),
-        'ofrece_comprobante': comprobanteDisponible ? 1 : 0,
-      },
-      where: 'id = ? AND usuario_id = ?',
-      whereArgs: [publicacionId, usuarioId],
-      conflictAlgorithm: ConflictAlgorithm.abort,
-    );
+    final resultado = await _supabase
+        .from('publicaciones')
+        .update({
+          'categoria': categoria.trim(),
+          'modalidad': modalidad.trim(),
+          'titulo': titulo.trim(),
+          'marca': _textoOpcional(marca),
+          'modelo': _textoOpcional(modelo),
+          'anio': anio,
+          'talla': _textoOpcional(talla),
+          'estado_producto': estadoProducto.trim(),
+          'descripcion': descripcion.trim(),
+          'numero_serie': _textoOpcional(numeroSerie),
+          'caracteristicas': _textoOpcional(caracteristicas),
+          'acepta_ofertas': aceptaOfertas,
+          'precio': precio,
+          'colonia': _textoOpcional(colonia),
+          'municipio': municipio.trim(),
+          'latitud': latitud,
+          'longitud': longitud,
+          'referencia': _textoOpcional(referencia),
+          'ofrece_comprobante': comprobanteDisponible,
+        })
+        .eq('id', publicacionId)
+        .eq('usuario_id', usuarioId)
+        .select('id');
+
+    return resultado.length;
   }
+
+  // ---------------------------------------------------------
+  // OBTENER PUBLICACIONES ACTIVAS
+  // ---------------------------------------------------------
 
   Future<List<Map<String, dynamic>>> obtenerPublicaciones() async {
-    final Database db = await BaseDatos.instance.database;
+    final resultado = await _supabase
+        .from('publicaciones')
+        .select()
+        .eq('estado_publicacion', 'activa')
+        .order('fecha_creacion', ascending: false);
 
-    return db.rawQuery(
-      '''
-      SELECT
-        p.*,
-        u.nombre AS propietario_nombre,
-        u.correo AS propietario_correo,
-        u.eco_puntos AS propietario_ecopuntos,
-        (
-          SELECT pi.ruta
-          FROM publicacion_imagenes pi
-          WHERE pi.publicacion_id = p.id
-          ORDER BY
-            pi.posicion ASC,
-            pi.id ASC
-          LIMIT 1
-        ) AS imagen_portada,
-        (
-          SELECT AVG(c.hojitas)
-          FROM calificaciones c
-          WHERE c.vendedor_id = p.usuario_id
-        ) AS propietario_promedio_hojitas,
-        (
-          SELECT COUNT(c.id)
-          FROM calificaciones c
-          WHERE c.vendedor_id = p.usuario_id
-        ) AS propietario_total_calificaciones
-      FROM publicaciones p
-      LEFT JOIN usuarios u
-        ON u.id = p.usuario_id
-      WHERE p.estado_publicacion = ?
-      ORDER BY p.fecha_creacion DESC
-      ''',
-      ['activa'],
-    );
+    return _enriquecerPublicaciones(List<Map<String, dynamic>>.from(resultado));
   }
+
+  // ---------------------------------------------------------
+  // OBTENER PUBLICACIONES DEL USUARIO
+  // ---------------------------------------------------------
 
   Future<List<Map<String, dynamic>>> obtenerMisPublicaciones({
-    required int usuarioId,
+    required String usuarioId,
   }) async {
-    final Database db = await BaseDatos.instance.database;
+    _validarUsuario(usuarioId);
 
-    return db.rawQuery(
-      '''
-      SELECT
-        p.*,
-        comprador.nombre AS comprador_nombre,
-        comprador.correo AS comprador_correo,
-        (
-          SELECT pi.ruta
-          FROM publicacion_imagenes pi
-          WHERE pi.publicacion_id = p.id
-          ORDER BY
-            pi.posicion ASC,
-            pi.id ASC
-          LIMIT 1
-        ) AS imagen_portada,
-        EXISTS (
-          SELECT 1
-          FROM calificaciones c
-          WHERE c.publicacion_id = p.id
-        ) AS tiene_calificacion
-      FROM publicaciones p
-      LEFT JOIN usuarios comprador
-        ON comprador.id = p.comprador_id
-      WHERE p.usuario_id = ?
-      ORDER BY p.fecha_creacion DESC
-      ''',
-      [usuarioId],
-    );
+    final resultado = await _supabase
+        .from('publicaciones')
+        .select()
+        .eq('usuario_id', usuarioId)
+        .order('fecha_creacion', ascending: false);
+
+    return _enriquecerPublicaciones(List<Map<String, dynamic>>.from(resultado));
   }
+
+  // ---------------------------------------------------------
+  // OBTENER DETALLE DE UNA PUBLICACIÓN
+  // ---------------------------------------------------------
 
   Future<Map<String, dynamic>?> obtenerPublicacionPorId({
     required int publicacionId,
   }) async {
-    final Database db = await BaseDatos.instance.database;
+    final resultado = await _supabase
+        .from('publicaciones')
+        .select()
+        .eq('id', publicacionId)
+        .maybeSingle();
 
-    final resultado = await db.rawQuery(
-      '''
-      SELECT
-        p.*,
-        vendedor.nombre AS propietario_nombre,
-        vendedor.correo AS propietario_correo,
-        vendedor.municipio
-          AS propietario_municipio,
-        vendedor.eco_puntos
-          AS propietario_ecopuntos,
-        comprador.nombre AS comprador_nombre,
-        comprador.correo AS comprador_correo,
-        (
-          SELECT pi.ruta
-          FROM publicacion_imagenes pi
-          WHERE pi.publicacion_id = p.id
-          ORDER BY
-            pi.posicion ASC,
-            pi.id ASC
-          LIMIT 1
-        ) AS imagen_portada,
-        (
-          SELECT AVG(c.hojitas)
-          FROM calificaciones c
-          WHERE c.vendedor_id = p.usuario_id
-        ) AS propietario_promedio_hojitas,
-        (
-          SELECT COUNT(c.id)
-          FROM calificaciones c
-          WHERE c.vendedor_id = p.usuario_id
-        ) AS propietario_total_calificaciones
-      FROM publicaciones p
-      LEFT JOIN usuarios vendedor
-        ON vendedor.id = p.usuario_id
-      LEFT JOIN usuarios comprador
-        ON comprador.id = p.comprador_id
-      WHERE p.id = ?
-      LIMIT 1
-      ''',
-      [publicacionId],
-    );
+    if (resultado == null) return null;
 
-    if (resultado.isEmpty) {
-      return null;
-    }
+    final publicaciones = await _enriquecerPublicaciones([
+      Map<String, dynamic>.from(resultado),
+    ]);
 
-    return resultado.first;
+    if (publicaciones.isEmpty) return null;
+
+    return publicaciones.first;
   }
 
+  // ---------------------------------------------------------
+  // OBTENER IMÁGENES DE UNA PUBLICACIÓN
+  // ---------------------------------------------------------
+
   Future<List<String>> obtenerImagenesPublicacion(int publicacionId) async {
-    final Database db = await BaseDatos.instance.database;
+    final resultado = await _supabase
+        .from('publicacion_imagenes')
+        .select('ruta')
+        .eq('publicacion_id', publicacionId)
+        .order('posicion', ascending: true);
 
-    final registros = await db.query(
-      'publicacion_imagenes',
-      columns: ['ruta'],
-      where: 'publicacion_id = ?',
-      whereArgs: [publicacionId],
-      orderBy: 'posicion ASC, id ASC',
-    );
-
-    return registros
+    return resultado
         .map((registro) => registro['ruta']?.toString() ?? '')
         .where((ruta) => ruta.isNotEmpty)
         .toList();
   }
 
+  // ---------------------------------------------------------
+  // GUARDAR PUBLICACIÓN
+  // ---------------------------------------------------------
+
   Future<int> guardarPublicacion({
-    required int usuarioId,
+    required String usuarioId,
     required String categoria,
     required String modalidad,
     required String titulo,
@@ -233,9 +171,7 @@ class PublicacionService {
     String? referencia,
     bool ofreceComprobante = false,
   }) async {
-    if (usuarioId <= 0) {
-      throw Exception('No se pudo identificar al usuario.');
-    }
+    _validarUsuario(usuarioId);
 
     if (titulo.trim().isEmpty) {
       throw Exception('El título de la publicación es obligatorio.');
@@ -264,206 +200,239 @@ class PublicacionService {
       throw Exception('No se pudo guardar ninguna fotografía.');
     }
 
-    final Database db = await BaseDatos.instance.database;
-
-    final comprobanteDisponible =
-        _categoriaPermiteComprobante(categoria) && ofreceComprobante;
-
-    final datos = <String, Object?>{
-      'usuario_id': usuarioId,
-      'comprador_id': null,
-      'categoria': categoria.trim(),
-      'modalidad': modalidad.trim(),
-      'titulo': titulo.trim(),
-      'marca': _textoOpcional(marca),
-      'modelo': _textoOpcional(modelo),
-      'anio': anio,
-      'talla': _textoOpcional(talla),
-      'estado_producto': estadoProducto.trim(),
-      'descripcion': descripcion.trim(),
-      'numero_serie': _textoOpcional(numeroSerie),
-      'caracteristicas': _textoOpcional(caracteristicas),
-      'acepta_ofertas': aceptaOfertas ? 1 : 0,
-      'precio': precio,
-      'colonia': _textoOpcional(colonia),
-      'municipio': municipio.trim(),
-      'latitud': latitud,
-      'longitud': longitud,
-      'referencia': _textoOpcional(referencia),
-      'ofrece_comprobante': comprobanteDisponible ? 1 : 0,
-      'estado_publicacion': 'activa',
-      'fecha_creacion': DateTime.now().toIso8601String(),
-
-      // Compatibilidad con bases anteriores.
-      'nivel_riesgo': 'bajo',
-      'estado_verificacion': 'no_solicitada',
-      'motivo_revision': null,
-      'revisado_por': null,
-      'fecha_revision': null,
-    };
+    int? publicacionId;
 
     try {
-      return await db.transaction((transaction) async {
-        final publicacionId = await transaction.insert(
-          'publicaciones',
-          datos,
-          conflictAlgorithm: ConflictAlgorithm.abort,
-        );
+      final comprobanteDisponible =
+          _categoriaPermiteComprobante(categoria) && ofreceComprobante;
 
-        for (var posicion = 0; posicion < rutasPermanentes.length; posicion++) {
-          await transaction.insert('publicacion_imagenes', {
-            'publicacion_id': publicacionId,
-            'ruta': rutasPermanentes[posicion],
-            'posicion': posicion,
-          }, conflictAlgorithm: ConflictAlgorithm.abort);
+      final datos = <String, dynamic>{
+        'usuario_id': usuarioId,
+        'comprador_id': null,
+        'categoria': categoria.trim(),
+        'modalidad': modalidad.trim(),
+        'titulo': titulo.trim(),
+        'marca': _textoOpcional(marca),
+        'modelo': _textoOpcional(modelo),
+        'anio': anio,
+        'talla': _textoOpcional(talla),
+        'estado_producto': estadoProducto.trim(),
+        'descripcion': descripcion.trim(),
+        'numero_serie': _textoOpcional(numeroSerie),
+        'caracteristicas': _textoOpcional(caracteristicas),
+        'acepta_ofertas': aceptaOfertas,
+        'precio': precio,
+        'colonia': _textoOpcional(colonia),
+        'municipio': municipio.trim(),
+        'latitud': latitud,
+        'longitud': longitud,
+        'referencia': _textoOpcional(referencia),
+        'ofrece_comprobante': comprobanteDisponible,
+        'estado_publicacion': 'activa',
+      };
+
+      final nuevaPublicacion = await _supabase
+          .from('publicaciones')
+          .insert(datos)
+          .select('id')
+          .single();
+
+      publicacionId = (nuevaPublicacion['id'] as num).toInt();
+
+      final imagenes = <Map<String, dynamic>>[];
+
+      for (var posicion = 0; posicion < rutasPermanentes.length; posicion++) {
+        imagenes.add({
+          'publicacion_id': publicacionId,
+          'ruta': rutasPermanentes[posicion],
+          'posicion': posicion,
+        });
+      }
+
+      await _supabase.from('publicacion_imagenes').insert(imagenes);
+
+      return publicacionId;
+    } catch (error) {
+      // Si falla el registro de imágenes, intentamos eliminar
+      // la publicación y los archivos que ya se subieron.
+      if (publicacionId != null) {
+        try {
+          await _supabase
+              .from('publicaciones')
+              .delete()
+              .eq('id', publicacionId)
+              .eq('usuario_id', usuarioId);
+        } catch (_) {
+          // La limpieza no debe ocultar el error original.
         }
+      }
 
-        return publicacionId;
-      });
-    } catch (_) {
-      await ImagenService.instance.eliminarImagenes(rutasPermanentes);
+      try {
+        await ImagenService.instance.eliminarImagenes(rutasPermanentes);
+      } catch (_) {
+        // La limpieza no debe ocultar el error original.
+      }
 
       rethrow;
     }
   }
 
-  // Personas que escribieron al vendedor sobre
-  // una publicación y pueden elegirse como comprador.
+  // ---------------------------------------------------------
+  // OBTENER POSIBLES COMPRADORES
+  // ---------------------------------------------------------
+
   Future<List<Map<String, dynamic>>> obtenerPosiblesCompradores({
     required int publicacionId,
-    required int vendedorId,
+    required String vendedorId,
   }) async {
-    final Database db = await BaseDatos.instance.database;
+    _validarUsuario(vendedorId);
 
-    final publicacion = await db.query(
-      'publicaciones',
-      columns: ['id', 'usuario_id', 'estado_publicacion'],
-      where: 'id = ? AND usuario_id = ?',
-      whereArgs: [publicacionId, vendedorId],
-      limit: 1,
-    );
+    final publicacion = await _supabase
+        .from('publicaciones')
+        .select('id, usuario_id, estado_publicacion')
+        .eq('id', publicacionId)
+        .eq('usuario_id', vendedorId)
+        .maybeSingle();
 
-    if (publicacion.isEmpty) {
+    if (publicacion == null) {
       throw Exception('La publicación no existe o no te pertenece.');
     }
 
-    return db.rawQuery(
-      '''
-      SELECT DISTINCT
-        u.id,
-        u.nombre,
-        u.correo,
-        u.municipio,
-        c.id AS conversacion_id,
-        c.ultima_actividad
-      FROM conversaciones c
-      INNER JOIN usuarios u
-        ON u.id = c.comprador_id
-      WHERE c.publicacion_id = ?
-        AND c.vendedor_id = ?
-        AND u.activo = 1
-      ORDER BY c.ultima_actividad DESC
-      ''',
-      [publicacionId, vendedorId],
-    );
+    final conversaciones = await _supabase
+        .from('conversaciones')
+        .select('id, comprador_id, ultima_actividad')
+        .eq('publicacion_id', publicacionId)
+        .eq('vendedor_id', vendedorId)
+        .order('ultima_actividad', ascending: false);
+
+    final idsCompradores = conversaciones
+        .map((c) => c['comprador_id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+
+    if (idsCompradores.isEmpty) return [];
+
+    final perfiles = await _supabase
+        .from('perfiles')
+        .select('id, nombre, municipio, activo')
+        .inFilter('id', idsCompradores);
+
+    final perfilesPorId = {
+      for (final perfil in perfiles) perfil['id'].toString(): perfil,
+    };
+
+    final compradores = <Map<String, dynamic>>[];
+
+    for (final conversacion in conversaciones) {
+      final compradorId = conversacion['comprador_id']?.toString() ?? '';
+
+      final perfil = perfilesPorId[compradorId];
+
+      if (perfil == null || perfil['activo'] == false) {
+        continue;
+      }
+
+      compradores.add({
+        'id': compradorId,
+        'nombre': perfil['nombre'],
+        'correo': null,
+        'municipio': perfil['municipio'],
+        'conversacion_id': conversacion['id'],
+        'ultima_actividad': conversacion['ultima_actividad'],
+      });
+    }
+
+    return compradores;
   }
 
-  // Marcar como vendida seleccionando a una persona
-  // que haya conversado con el vendedor.
+  // ---------------------------------------------------------
+  // MARCAR COMO VENDIDA
+  // ---------------------------------------------------------
+
   Future<int> marcarComoVendida({
     required int publicacionId,
-    required int usuarioId,
-    required int compradorId,
+    required String usuarioId,
+    required String compradorId,
   }) async {
-    if (compradorId <= 0) {
-      throw Exception('Selecciona un comprador válido.');
-    }
+    _validarUsuario(usuarioId);
+    _validarUsuario(compradorId);
 
     if (compradorId == usuarioId) {
       throw Exception('No puedes seleccionarte como comprador.');
     }
 
-    final Database db = await BaseDatos.instance.database;
+    final publicaciones = await _supabase
+        .from('publicaciones')
+        .select('id, usuario_id, estado_publicacion')
+        .eq('id', publicacionId)
+        .eq('usuario_id', usuarioId);
 
-    return db.transaction((transaction) async {
-      final publicaciones = await transaction.query(
-        'publicaciones',
-        columns: ['id', 'usuario_id', 'estado_publicacion'],
-        where: 'id = ? AND usuario_id = ?',
-        whereArgs: [publicacionId, usuarioId],
-        limit: 1,
+    if (publicaciones.isEmpty) {
+      throw Exception('La publicación no existe o no te pertenece.');
+    }
+
+    final calificaciones = await _supabase
+        .from('calificaciones')
+        .select('id')
+        .eq('publicacion_id', publicacionId)
+        .limit(1);
+
+    if (calificaciones.isNotEmpty) {
+      throw Exception(
+        'Esta publicación ya fue calificada y no puede cambiar de comprador.',
       );
+    }
 
-      if (publicaciones.isEmpty) {
-        throw Exception('La publicación no existe o no te pertenece.');
-      }
+    final conversaciones = await _supabase
+        .from('conversaciones')
+        .select('id')
+        .eq('publicacion_id', publicacionId)
+        .eq('vendedor_id', usuarioId)
+        .eq('comprador_id', compradorId)
+        .limit(1);
 
-      final calificacion = await transaction.query(
-        'calificaciones',
-        columns: ['id'],
-        where: 'publicacion_id = ?',
-        whereArgs: [publicacionId],
-        limit: 1,
+    if (conversaciones.isEmpty) {
+      throw Exception(
+        'El comprador debe haber conversado contigo sobre esta publicación.',
       );
+    }
 
-      if (calificacion.isNotEmpty) {
-        throw Exception(
-          'Esta publicación ya fue calificada y no puede cambiar de comprador.',
-        );
-      }
+    final comprador = await _supabase
+        .from('perfiles')
+        .select('id, activo')
+        .eq('id', compradorId)
+        .maybeSingle();
 
-      final conversaciones = await transaction.query(
-        'conversaciones',
-        columns: ['id'],
-        where: '''
-            publicacion_id = ?
-            AND vendedor_id = ?
-            AND comprador_id = ?
-          ''',
-        whereArgs: [publicacionId, usuarioId, compradorId],
-        limit: 1,
-      );
+    if (comprador == null || comprador['activo'] == false) {
+      throw Exception('El comprador seleccionado no está activo.');
+    }
 
-      if (conversaciones.isEmpty) {
-        throw Exception(
-          'El comprador debe haber conversado contigo sobre esta publicación.',
-        );
-      }
+    final actualizadas = await _supabase
+        .from('publicaciones')
+        .update({'comprador_id': compradorId, 'estado_publicacion': 'vendida'})
+        .eq('id', publicacionId)
+        .eq('usuario_id', usuarioId)
+        .select('id');
 
-      final comprador = await transaction.query(
-        'usuarios',
-        columns: ['id'],
-        where: 'id = ? AND activo = ?',
-        whereArgs: [compradorId, 1],
-        limit: 1,
-      );
+    if (actualizadas.isEmpty) {
+      throw Exception('No se pudo actualizar la publicación.');
+    }
 
-      if (comprador.isEmpty) {
-        throw Exception('El comprador seleccionado no está activo.');
-      }
-
-      final actualizadas = await transaction.update(
-        'publicaciones',
-        {'comprador_id': compradorId, 'estado_publicacion': 'vendida'},
-        where: 'id = ? AND usuario_id = ?',
-        whereArgs: [publicacionId, usuarioId],
-      );
-
-      if (actualizadas == 0) {
-        throw Exception('No se pudo actualizar la publicación.');
-      }
-
-      return actualizadas;
-    });
+    return actualizadas.length;
   }
 
-  // Cambiar a activa, pausada o inactiva.
-  // Para vender debe utilizarse marcarComoVendida().
+  // ---------------------------------------------------------
+  // CAMBIAR ESTADO DE PUBLICACIÓN
+  // ---------------------------------------------------------
+
   Future<int> cambiarEstadoPublicacion({
     required int publicacionId,
-    required int usuarioId,
+    required String usuarioId,
     required String nuevoEstado,
   }) async {
+    _validarUsuario(usuarioId);
+
     const estadosPermitidos = {'activa', 'pausada', 'inactiva'};
 
     final estado = nuevoEstado.trim().toLowerCase();
@@ -478,60 +447,52 @@ class PublicacionService {
       throw Exception('El estado seleccionado no es válido.');
     }
 
-    final Database db = await BaseDatos.instance.database;
+    final publicaciones = await _supabase
+        .from('publicaciones')
+        .select('id, estado_publicacion')
+        .eq('id', publicacionId)
+        .eq('usuario_id', usuarioId);
 
-    return db.transaction((transaction) async {
-      final publicaciones = await transaction.query(
-        'publicaciones',
-        columns: ['id', 'estado_publicacion'],
-        where: 'id = ? AND usuario_id = ?',
-        whereArgs: [publicacionId, usuarioId],
-        limit: 1,
+    if (publicaciones.isEmpty) {
+      throw Exception(
+        'La publicación no existe o no pertenece al usuario activo.',
       );
+    }
 
-      if (publicaciones.isEmpty) {
+    final estadoActual =
+        publicaciones.first['estado_publicacion']?.toString() ?? '';
+
+    if (estadoActual == 'vendida') {
+      final calificaciones = await _supabase
+          .from('calificaciones')
+          .select('id')
+          .eq('publicacion_id', publicacionId)
+          .limit(1);
+
+      if (calificaciones.isNotEmpty) {
         throw Exception(
-          'La publicación no existe o no pertenece al usuario activo.',
+          'Una publicación calificada no puede reactivarse ni cambiar de estado.',
         );
       }
+    }
 
-      final estadoActual =
-          publicaciones.first['estado_publicacion']?.toString() ?? '';
+    final actualizadas = await _supabase
+        .from('publicaciones')
+        .update({'estado_publicacion': estado})
+        .eq('id', publicacionId)
+        .eq('usuario_id', usuarioId)
+        .select('id');
 
-      if (estadoActual == 'vendida') {
-        final calificacion = await transaction.query(
-          'calificaciones',
-          columns: ['id'],
-          where: 'publicacion_id = ?',
-          whereArgs: [publicacionId],
-          limit: 1,
-        );
+    if (actualizadas.isEmpty) {
+      throw Exception('No se pudo actualizar la publicación.');
+    }
 
-        if (calificacion.isNotEmpty) {
-          throw Exception(
-            'Una publicación calificada no puede reactivarse ni cambiar de estado.',
-          );
-        }
-      }
-
-      final actualizadas = await transaction.update(
-        'publicaciones',
-        {'estado_publicacion': estado},
-        where: 'id = ? AND usuario_id = ?',
-        whereArgs: [publicacionId, usuarioId],
-      );
-
-      if (actualizadas == 0) {
-        throw Exception('No se pudo actualizar la publicación.');
-      }
-
-      return actualizadas;
-    });
+    return actualizadas.length;
   }
 
   Future<int> activarPublicacion({
     required int publicacionId,
-    required int usuarioId,
+    required String usuarioId,
   }) {
     return cambiarEstadoPublicacion(
       publicacionId: publicacionId,
@@ -542,7 +503,7 @@ class PublicacionService {
 
   Future<int> pausarPublicacion({
     required int publicacionId,
-    required int usuarioId,
+    required String usuarioId,
   }) {
     return cambiarEstadoPublicacion(
       publicacionId: publicacionId,
@@ -553,13 +514,158 @@ class PublicacionService {
 
   Future<int> desactivarPublicacion({
     required int publicacionId,
-    required int usuarioId,
+    required String usuarioId,
   }) {
     return cambiarEstadoPublicacion(
       publicacionId: publicacionId,
       usuarioId: usuarioId,
       nuevoEstado: 'inactiva',
     );
+  }
+
+  // ---------------------------------------------------------
+  // COMPLETAR DATOS DE PUBLICACIONES
+  // ---------------------------------------------------------
+
+  Future<List<Map<String, dynamic>>> _enriquecerPublicaciones(
+    List<Map<String, dynamic>> publicaciones,
+  ) async {
+    if (publicaciones.isEmpty) return publicaciones;
+
+    final idsUsuarios = <String>{};
+
+    for (final publicacion in publicaciones) {
+      final vendedorId = publicacion['usuario_id']?.toString();
+      final compradorId = publicacion['comprador_id']?.toString();
+
+      if (vendedorId != null && vendedorId.isNotEmpty) {
+        idsUsuarios.add(vendedorId);
+      }
+
+      if (compradorId != null && compradorId.isNotEmpty) {
+        idsUsuarios.add(compradorId);
+      }
+    }
+
+    final perfilesPorId = <String, Map<String, dynamic>>{};
+
+    if (idsUsuarios.isNotEmpty) {
+      final perfiles = await _supabase
+          .from('perfiles')
+          .select('id, nombre, municipio, eco_puntos')
+          .inFilter('id', idsUsuarios.toList());
+
+      for (final perfil in perfiles) {
+        perfilesPorId[perfil['id'].toString()] = Map<String, dynamic>.from(
+          perfil,
+        );
+      }
+    }
+
+    final idsPublicaciones = publicaciones
+        .map((p) => (p['id'] as num).toInt())
+        .toList();
+
+    final imagenes = await _supabase
+        .from('publicacion_imagenes')
+        .select('publicacion_id, ruta, posicion')
+        .inFilter('publicacion_id', idsPublicaciones)
+        .order('posicion', ascending: true);
+
+    final imagenesPorPublicacion = <int, List<String>>{};
+
+    for (final imagen in imagenes) {
+      final id = (imagen['publicacion_id'] as num).toInt();
+      final ruta = imagen['ruta']?.toString() ?? '';
+
+      if (ruta.isNotEmpty) {
+        imagenesPorPublicacion.putIfAbsent(id, () => []).add(ruta);
+      }
+    }
+
+    final idsVendedores = publicaciones
+        .map((p) => p['usuario_id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+
+    final calificacionesPorVendedor = <String, List<int>>{};
+
+    if (idsVendedores.isNotEmpty) {
+      final calificaciones = await _supabase
+          .from('calificaciones')
+          .select('vendedor_id, hojitas')
+          .inFilter('vendedor_id', idsVendedores);
+
+      for (final calificacion in calificaciones) {
+        final vendedorId = calificacion['vendedor_id']?.toString() ?? '';
+
+        final hojitas = (calificacion['hojitas'] as num?)?.toInt() ?? 0;
+
+        calificacionesPorVendedor
+            .putIfAbsent(vendedorId, () => [])
+            .add(hojitas);
+      }
+    }
+
+    for (final publicacion in publicaciones) {
+      final id = (publicacion['id'] as num).toInt();
+
+      final vendedorId = publicacion['usuario_id']?.toString() ?? '';
+
+      final compradorId = publicacion['comprador_id']?.toString() ?? '';
+
+      final vendedor = perfilesPorId[vendedorId];
+      final comprador = perfilesPorId[compradorId];
+
+      final rutas = imagenesPorPublicacion[id] ?? [];
+
+      final calificaciones = calificacionesPorVendedor[vendedorId] ?? [];
+
+      final promedio = calificaciones.isEmpty
+          ? null
+          : calificaciones.reduce((a, b) => a + b) / calificaciones.length;
+
+      publicacion['propietario_nombre'] = vendedor?['nombre'];
+      publicacion['propietario_correo'] = null;
+      publicacion['propietario_municipio'] = vendedor?['municipio'];
+      publicacion['propietario_ecopuntos'] = vendedor?['eco_puntos'];
+
+      publicacion['comprador_nombre'] = comprador?['nombre'];
+      publicacion['comprador_correo'] = null;
+
+      publicacion['imagen_portada'] = rutas.isEmpty ? null : rutas.first;
+
+      publicacion['imagenes'] = rutas;
+
+      publicacion['propietario_promedio_hojitas'] = promedio;
+      publicacion['propietario_total_calificaciones'] = calificaciones.length;
+
+      publicacion['tiene_calificacion'] =
+          calificaciones.isNotEmpty && await _tieneCalificacionPublicacion(id);
+    }
+
+    return publicaciones;
+  }
+
+  Future<bool> _tieneCalificacionPublicacion(int publicacionId) async {
+    final resultado = await _supabase
+        .from('calificaciones')
+        .select('id')
+        .eq('publicacion_id', publicacionId)
+        .limit(1);
+
+    return resultado.isNotEmpty;
+  }
+
+  // ---------------------------------------------------------
+  // VALIDACIONES Y UTILIDADES
+  // ---------------------------------------------------------
+
+  void _validarUsuario(String usuarioId) {
+    if (usuarioId.trim().isEmpty) {
+      throw Exception('No se pudo identificar al usuario.');
+    }
   }
 
   bool _categoriaPermiteComprobante(String categoria) {
