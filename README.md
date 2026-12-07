@@ -226,13 +226,6 @@ Para consultar las aportaciones de todos los integrantes:
 2. Selecciona **Contributors** para consultar la actividad por cuenta.
 3. Abre **Commits** para revisar los cambios y mensajes registrados.
 
-También puedes consultar el historial local con:
-
-```bash
-git log --oneline --all
-git shortlog -sne --all
-```
-
 ## Estado del proyecto
 
 El prototipo funcional incluye autenticación, persistencia local, publicaciones con fotografías y ubicación, búsqueda, filtros, favoritos, chats, administración, gestión de compras, calificaciones y eco-puntos.
