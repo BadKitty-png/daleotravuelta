@@ -1,8 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'screens/splash_screen.dart';
 
-void main() {
+// Credenciales públicas de Supabase.
+const String supabaseUrl = 'https://dqylvrjdrjiwhliiorxf.supabase.co';
+
+const String supabasePublishableKey =
+    'sb_publishable_W5WSDBcsbsQnuUGd84I1Gw_C4FO6PfP';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Inicializar Supabase.
+  await Supabase.initialize(url: supabaseUrl, anonKey: supabasePublishableKey);
+
+  // Comprobar la conexión con la base de datos.
+  final supabase = Supabase.instance.client;
+
+  try {
+    await supabase.from('categorias').select().limit(1);
+    debugPrint('CONEXION SUPABASE: CORRECTA');
+  } catch (e) {
+    debugPrint('ERROR DE CONEXION SUPABASE: $e');
+  }
+
   runApp(const MyApp());
 }
 

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../database/base_datos.dart';
 import '../models/sesion.dart';
+import '../services/calificacion_service.dart';
 import '../services/publicacion_service.dart';
 import '../widgets/dashboard_widgets.dart';
 import 'buscar_screen.dart';
@@ -9,7 +9,7 @@ import 'chats_screen.dart';
 import 'main_shell.dart';
 import 'publicar_tipo_screen.dart';
 
-/// Panel del usuario conectado a SQLite.
+/// Panel del usuario conectado a Supabase.
 class DashboardUsuarioScreen extends StatefulWidget {
   const DashboardUsuarioScreen({super.key});
 
@@ -61,26 +61,19 @@ class _DashboardUsuarioScreenState extends State<DashboardUsuarioScreen> {
       return;
     }
 
-    try {
-      final db = await BaseDatos.instance.database;
+    if (mounted) {
+      setState(() => _cargandoEcoPuntos = true);
+    }
 
-      final resultado = await db.query(
-        'usuarios',
-        columns: ['eco_puntos'],
-        where: 'id = ? AND activo = ?',
-        whereArgs: [usuarioId, 1],
-        limit: 1,
+    try {
+      final puntos = await CalificacionService.instance.obtenerEcoPuntos(
+        usuarioId: usuarioId,
       );
 
       if (!mounted) return;
 
       setState(() {
-        if (resultado.isEmpty) {
-          _ecoPuntos = 0;
-        } else {
-          _ecoPuntos = (resultado.first['eco_puntos'] as num?)?.toInt() ?? 0;
-        }
-
+        _ecoPuntos = puntos;
         _cargandoEcoPuntos = false;
       });
     } catch (error) {
@@ -102,7 +95,6 @@ class _DashboardUsuarioScreenState extends State<DashboardUsuarioScreen> {
 
   Future<void> _actualizarPanel() async {
     setState(() {
-      _cargandoEcoPuntos = true;
       _cargarPublicaciones();
     });
 

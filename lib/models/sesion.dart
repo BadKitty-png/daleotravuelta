@@ -25,7 +25,8 @@ extension RolUsuarioX on RolUsuario {
 }
 
 class Sesion {
-  static int? usuarioId;
+  // Supabase utiliza identificadores UUID (String).
+  static String? usuarioId;
 
   static String nombre = 'Nombre de usuario';
   static String correo = '';

@@ -6,15 +6,17 @@ import '../screens/producto_detalle_screen.dart';
 import 'boton_favorito.dart';
 import 'estilo_app.dart';
 
-/// Datos de ejemplo (solo para maquetar, sin backend).
-
+/// Modelo de datos de una publicación.
 class Producto {
   final String titulo;
   final String descripcion;
   final String precio;
   final String modalidad;
   final int? id;
-  final int? usuarioId;
+
+  // UUID del propietario en Supabase.
+  final String? usuarioId;
+
   final String? imagenPortada;
   final String categoria;
   final String? marca;
@@ -51,7 +53,7 @@ class Producto {
     this.municipio = '',
   });
 
-  // Convierte un registro de SQLite en un objeto Producto.
+  /// Convierte un registro de Supabase o SQLite en un objeto Producto.
   factory Producto.desdeMapa(Map<String, dynamic> mapa) {
     final modalidad = (mapa['modalidad'] ?? 'Vender').toString();
     final precioDato = mapa['precio'];
@@ -66,13 +68,17 @@ class Producto {
       precioTexto = '\$${precioDato ?? 0}';
     }
 
+    bool convertirBooleano(dynamic valor) {
+      return valor == true || valor == 1 || valor == 'true';
+    }
+
     return Producto(
       (mapa['titulo'] ?? 'Sin título').toString(),
       (mapa['descripcion'] ?? '').toString(),
       precioTexto,
       modalidad,
       id: (mapa['id'] as num?)?.toInt(),
-      usuarioId: (mapa['usuario_id'] as num?)?.toInt(),
+      usuarioId: mapa['usuario_id']?.toString(),
       imagenPortada: mapa['imagen_portada']?.toString(),
       categoria: (mapa['categoria'] ?? '').toString(),
       marca: mapa['marca']?.toString(),
@@ -82,8 +88,8 @@ class Producto {
       estadoProducto: (mapa['estado_producto'] ?? '').toString(),
       numeroSerie: mapa['numero_serie']?.toString(),
       caracteristicas: mapa['caracteristicas']?.toString(),
-      aceptaOfertas: mapa['acepta_ofertas'] == 1,
-      ofreceComprobante: mapa['ofrece_comprobante'] == 1,
+      aceptaOfertas: convertirBooleano(mapa['acepta_ofertas']),
+      ofreceComprobante: convertirBooleano(mapa['ofrece_comprobante']),
       colonia: mapa['colonia']?.toString(),
       municipio: (mapa['municipio'] ?? '').toString(),
     );
@@ -213,7 +219,7 @@ class _ProductoCardState extends State<ProductoCard> {
       width: 94,
       height: 100,
       decoration: BoxDecoration(
-        color: DaleColores.verdeLima.withOpacity(0.24),
+        color: DaleColores.verdeLima.withValues(alpha: 0.24),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Stack(
@@ -225,7 +231,7 @@ class _ProductoCardState extends State<ProductoCard> {
             child: Icon(
               Icons.eco_outlined,
               size: 19,
-              color: DaleColores.verdeBosque.withOpacity(0.35),
+              color: DaleColores.verdeBosque.withValues(alpha: 0.35),
             ),
           ),
           Icon(_iconoProducto(), size: 42, color: DaleColores.verdeBosque),
@@ -246,7 +252,7 @@ class _ProductoCardState extends State<ProductoCard> {
         border: Border.all(color: DaleColores.borde),
         boxShadow: [
           BoxShadow(
-            color: DaleColores.carbon.withOpacity(0.045),
+            color: DaleColores.carbon.withValues(alpha: 0.045),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -268,11 +274,8 @@ class _ProductoCardState extends State<ProductoCard> {
               children: [
                 Row(
                   children: [
-                    // Fotografía de portada o imagen provisional.
                     _construirImagenConFavorito(),
-
                     const SizedBox(width: 13),
-
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -310,7 +313,9 @@ class _ProductoCardState extends State<ProductoCard> {
                                     vertical: 5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: colorModalidad.withOpacity(0.12),
+                                    color: colorModalidad.withValues(
+                                      alpha: 0.12,
+                                    ),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
@@ -420,7 +425,9 @@ class _ProductoCardState extends State<ProductoCard> {
   }
 
   Widget _dato(String etiqueta, String? valor) {
-    if (valor == null || valor.trim().isEmpty) return const SizedBox.shrink();
+    if (valor == null || valor.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
 
     return Padding(
       padding: const EdgeInsets.only(top: 8),
