@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../models/sesion.dart';
+import '../services/imagen_service.dart';
 import '../services/publicacion_service.dart';
 import '../widgets/estilo_app.dart';
 import 'seleccionar_ubicacion_screen.dart';
@@ -17,6 +21,7 @@ class EditarPublicacionScreen extends StatefulWidget {
 
 class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
   final _formKey = GlobalKey<FormState>();
+  final ImagePicker _selectorImagenes = ImagePicker();
 
   late final TextEditingController _titulo;
   late final TextEditingController _marca;
@@ -39,6 +44,15 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
 
   bool _guardando = false;
   bool _zonaActualizada = false;
+  bool _cargandoImagenes = true;
+
+  // Rutas de las imágenes que ya están guardadas en Storage.
+  List<String> _imagenesExistentes = [];
+
+  // Rutas locales de las imágenes nuevas.
+  final List<String> _imagenesNuevas = [];
+
+  static const int _maximoImagenes = 5;
 
   static const List<String> _categorias = [
     'Autos',
@@ -63,6 +77,8 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     'Para reparar',
   ];
 
+  int get _totalImagenes => _imagenesExistentes.length + _imagenesNuevas.length;
+
   @override
   void initState() {
     super.initState();
@@ -70,21 +86,31 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     final publicacion = widget.publicacion;
 
     _titulo = TextEditingController(text: _texto(publicacion['titulo']));
+
     _marca = TextEditingController(text: _texto(publicacion['marca']));
+
     _modelo = TextEditingController(text: _texto(publicacion['modelo']));
+
     _anio = TextEditingController(text: _texto(publicacion['anio']));
+
     _talla = TextEditingController(text: _texto(publicacion['talla']));
+
     _descripcion = TextEditingController(
       text: _texto(publicacion['descripcion']),
     );
+
     _numeroSerie = TextEditingController(
       text: _texto(publicacion['numero_serie']),
     );
+
     _caracteristicas = TextEditingController(
       text: _texto(publicacion['caracteristicas']),
     );
+
     _precio = TextEditingController(text: _texto(publicacion['precio']));
+
     _colonia = TextEditingController(text: _texto(publicacion['colonia']));
+
     _municipio = TextEditingController(text: _texto(publicacion['municipio']));
 
     _categoria = _categoriaValida(_texto(publicacion['categoria']));
@@ -107,7 +133,13 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     if (!_categoriaPermiteComprobante) {
       _ofreceComprobante = false;
     }
+
+    _cargarImagenes();
   }
+
+  // ---------------------------------------------------------
+  // UTILIDADES
+  // ---------------------------------------------------------
 
   String _texto(Object? valor) {
     if (valor == null) return '';
@@ -180,22 +212,278 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     return _modalidad == 'Vender' || _modalidad == 'Subastar';
   }
 
-  @override
-  void dispose() {
-    _titulo.dispose();
-    _marca.dispose();
-    _modelo.dispose();
-    _anio.dispose();
-    _talla.dispose();
-    _descripcion.dispose();
-    _numeroSerie.dispose();
-    _caracteristicas.dispose();
-    _precio.dispose();
-    _colonia.dispose();
-    _municipio.dispose();
+  // ---------------------------------------------------------
+  // FOTOGRAFÍAS
+  // ---------------------------------------------------------
 
-    super.dispose();
+  Future<void> _cargarImagenes() async {
+    try {
+      final id = (widget.publicacion['id'] as num?)?.toInt();
+
+      if (id == null) {
+        throw Exception('No se identificó la publicación.');
+      }
+
+      final imagenes = await PublicacionService.instance
+          .obtenerImagenesPublicacion(id);
+
+      if (!mounted) return;
+
+      setState(() {
+        _imagenesExistentes = imagenes;
+      });
+    } catch (error) {
+      if (mounted) {
+        _mostrarMensaje(
+          'No se pudieron cargar las fotografías: '
+          '${error.toString().replaceFirst('Exception: ', '')}',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _cargandoImagenes = false;
+        });
+      }
+    }
   }
+
+  Future<void> _agregarImagenes() async {
+    if (_guardando || _cargandoImagenes) return;
+
+    final disponibles = _maximoImagenes - _totalImagenes;
+
+    if (disponibles <= 0) {
+      _mostrarMensaje('Ya tienes el máximo de cinco fotografías.');
+      return;
+    }
+
+    try {
+      final seleccionadas = await _selectorImagenes.pickMultiImage(
+        imageQuality: 85,
+        maxWidth: 1600,
+      );
+
+      if (!mounted || seleccionadas.isEmpty) return;
+
+      final nuevas = seleccionadas.take(disponibles).toList();
+
+      setState(() {
+        _imagenesNuevas.addAll(nuevas.map((imagen) => imagen.path));
+      });
+
+      if (seleccionadas.length > disponibles) {
+        _mostrarMensaje(
+          'Solo se agregaron $disponibles fotografías '
+          'porque el límite es de cinco.',
+        );
+      }
+    } catch (error) {
+      _mostrarMensaje('No se pudieron seleccionar las fotografías.');
+    }
+  }
+
+  void _quitarImagenExistente(String ruta) {
+    if (_guardando) return;
+
+    setState(() {
+      _imagenesExistentes.remove(ruta);
+    });
+  }
+
+  void _quitarImagenNueva(String ruta) {
+    if (_guardando) return;
+
+    setState(() {
+      _imagenesNuevas.remove(ruta);
+    });
+  }
+
+  Widget _seccionImagenes() {
+    return _seccion(
+      numero: '01',
+      titulo: 'Fotografías del objeto',
+      descripcion:
+          'Administra las imágenes de tu publicación. '
+          'Puedes conservar, agregar o quitar fotografías.',
+      icono: Icons.photo_library_outlined,
+      contenido: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Tus fotografías',
+              style: TextStyle(
+                color: DaleColores.carbon,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+                fontFamily: 'Roboto',
+              ),
+            ),
+            Text(
+              '$_totalImagenes/$_maximoImagenes',
+              style: const TextStyle(
+                color: DaleColores.verdeBosque,
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+                fontFamily: 'Roboto',
+              ),
+            ),
+          ],
+        ),
+        if (_cargandoImagenes)
+          const Padding(
+            padding: EdgeInsets.all(20),
+            child: Center(
+              child: CircularProgressIndicator(color: DaleColores.verdeBosque),
+            ),
+          )
+        else if (_totalImagenes == 0)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF5F8F1),
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: DaleColores.borde),
+            ),
+            child: const Column(
+              children: [
+                Icon(
+                  Icons.add_photo_alternate_outlined,
+                  size: 35,
+                  color: DaleColores.verdeBosque,
+                ),
+                SizedBox(height: 8),
+                Text(
+                  'Todavía no hay fotografías.',
+                  style: TextStyle(
+                    color: DaleColores.grisMusgo,
+                    fontSize: 12,
+                    fontFamily: 'Roboto',
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              ..._imagenesExistentes.map(
+                (ruta) => _tarjetaImagen(
+                  imagen: Image.network(
+                    ImagenService.instance.obtenerUrlPublica(ruta),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, error, stackTrace) {
+                      return const Icon(
+                        Icons.broken_image_outlined,
+                        color: DaleColores.grisMusgo,
+                        size: 30,
+                      );
+                    },
+                  ),
+                  onEliminar: () {
+                    _quitarImagenExistente(ruta);
+                  },
+                ),
+              ),
+              ..._imagenesNuevas.map(
+                (ruta) => _tarjetaImagen(
+                  imagen: Image.file(
+                    File(ruta),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, error, stackTrace) {
+                      return const Icon(
+                        Icons.broken_image_outlined,
+                        color: DaleColores.grisMusgo,
+                        size: 30,
+                      );
+                    },
+                  ),
+                  onEliminar: () {
+                    _quitarImagenNueva(ruta);
+                  },
+                ),
+              ),
+            ],
+          ),
+        OutlinedButton.icon(
+          onPressed:
+              _totalImagenes >= _maximoImagenes ||
+                  _cargandoImagenes ||
+                  _guardando
+              ? null
+              : _agregarImagenes,
+          icon: const Icon(Icons.add_photo_alternate_outlined),
+          label: const Text('Agregar fotografías'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: DaleColores.verdeBosque,
+            side: const BorderSide(color: DaleColores.verdeBosque),
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+        const Text(
+          'Formatos permitidos: JPG, JPEG, PNG y WEBP. '
+          'Máximo 5 MB por fotografía.',
+          style: TextStyle(
+            color: DaleColores.grisMusgo,
+            fontSize: 10,
+            height: 1.4,
+            fontFamily: 'Roboto',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _tarjetaImagen({
+    required Widget imagen,
+    required VoidCallback onEliminar,
+  }) {
+    return SizedBox(
+      width: 95,
+      height: 95,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(13),
+            child: Container(color: const Color(0xFFF1F4EF), child: imagen),
+          ),
+          if (!_guardando)
+            Positioned(
+              top: 4,
+              right: 4,
+              child: Material(
+                color: Colors.black.withValues(alpha: 0.65),
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: onEliminar,
+                  child: const Padding(
+                    padding: EdgeInsets.all(5),
+                    child: Icon(
+                      Icons.close_rounded,
+                      color: Colors.white,
+                      size: 17,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------
+  // UBICACIÓN
+  // ---------------------------------------------------------
 
   Future<void> _seleccionarZona() async {
     final resultado = await Navigator.of(context).push<String>(
@@ -221,23 +509,43 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     });
   }
 
+  // ---------------------------------------------------------
+  // GUARDAR CAMBIOS
+  // ---------------------------------------------------------
+
   Future<void> _guardar() async {
     if (_guardando) return;
+
+    if (_cargandoImagenes) {
+      _mostrarMensaje('Espera a que terminen de cargar las fotografías.');
+      return;
+    }
 
     final formularioValido = _formKey.currentState?.validate() ?? false;
 
     if (!formularioValido) return;
 
     final usuarioId = Sesion.usuarioId;
+
     final publicacionId = (widget.publicacion['id'] as num?)?.toInt();
 
-    if (usuarioId == null) {
+    if (usuarioId == null || usuarioId.isEmpty) {
       _mostrarMensaje('Debes iniciar sesión para editar la publicación.');
       return;
     }
 
     if (publicacionId == null) {
       _mostrarMensaje('No se pudo identificar la publicación.');
+      return;
+    }
+
+    if (_totalImagenes == 0) {
+      _mostrarMensaje('La publicación debe tener por lo menos una fotografía.');
+      return;
+    }
+
+    if (_totalImagenes > _maximoImagenes) {
+      _mostrarMensaje('Solo puedes conservar cinco fotografías.');
       return;
     }
 
@@ -252,7 +560,9 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
       }
     }
 
-    setState(() => _guardando = true);
+    setState(() {
+      _guardando = true;
+    });
 
     try {
       final filasActualizadas = await PublicacionService.instance
@@ -274,8 +584,17 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
             precio: precio,
             colonia: _colonia.text.trim(),
             municipio: _municipio.text.trim(),
+            latitud: (widget.publicacion['latitud'] as num?)?.toDouble(),
+            longitud: (widget.publicacion['longitud'] as num?)?.toDouble(),
+            referencia: widget.publicacion['referencia']?.toString(),
             ofreceComprobante:
                 _categoriaPermiteComprobante && _ofreceComprobante,
+
+            // Fotografías que se conservarán.
+            rutasImagenesExistentes: List<String>.from(_imagenesExistentes),
+
+            // Fotografías nuevas que se subirán.
+            rutasImagenesTemporales: List<String>.from(_imagenesNuevas),
           );
 
       if (!mounted) return;
@@ -284,6 +603,8 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
         throw Exception('La publicación no existe o no te pertenece.');
       }
 
+      _mostrarMensaje('Publicación actualizada correctamente.');
+
       Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
@@ -291,10 +612,16 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
       _mostrarMensaje(error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) {
-        setState(() => _guardando = false);
+        setState(() {
+          _guardando = false;
+        });
       }
     }
   }
+
+  // ---------------------------------------------------------
+  // MENSAJES Y DECORACIÓN
+  // ---------------------------------------------------------
 
   void _mostrarMensaje(String mensaje) {
     if (!mounted) return;
@@ -351,6 +678,31 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     );
   }
 
+  // ---------------------------------------------------------
+  // DISPOSE
+  // ---------------------------------------------------------
+
+  @override
+  void dispose() {
+    _titulo.dispose();
+    _marca.dispose();
+    _modelo.dispose();
+    _anio.dispose();
+    _talla.dispose();
+    _descripcion.dispose();
+    _numeroSerie.dispose();
+    _caracteristicas.dispose();
+    _precio.dispose();
+    _colonia.dispose();
+    _municipio.dispose();
+
+    super.dispose();
+  }
+
+  // ---------------------------------------------------------
+  // INTERFAZ PRINCIPAL
+  // ---------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -376,12 +728,19 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
           children: [
             _encabezado(),
             const SizedBox(height: 24),
+
+            _seccionImagenes(),
+            const SizedBox(height: 18),
+
             _seccionInformacion(),
             const SizedBox(height: 18),
+
             _seccionPrecio(),
             const SizedBox(height: 18),
+
             _seccionUbicacion(),
             const SizedBox(height: 24),
+
             SizedBox(
               height: 54,
               child: ElevatedButton.icon(
@@ -415,7 +774,9 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
                 ),
               ),
             ),
+
             const SizedBox(height: 12),
+
             const Center(
               child: Text(
                 'Cada objeto merece una segunda oportunidad 🌱',
@@ -433,9 +794,13 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     );
   }
 
+  // ---------------------------------------------------------
+  // INFORMACIÓN DEL OBJETO
+  // ---------------------------------------------------------
+
   Widget _seccionInformacion() {
     return _seccion(
-      numero: '01',
+      numero: '02',
       titulo: 'Información del objeto',
       descripcion: 'Actualiza los datos principales de tu publicación.',
       icono: Icons.inventory_2_outlined,
@@ -547,7 +912,8 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
           ),
         ),
         subtitle: const Text(
-          'Indica si puedes mostrar factura, recibo o documento de procedencia mediante el chat.',
+          'Indica si puedes mostrar factura, recibo o documento '
+          'de procedencia mediante el chat.',
           style: TextStyle(
             color: DaleColores.grisMusgo,
             fontSize: 11,
@@ -565,9 +931,13 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     );
   }
 
+  // ---------------------------------------------------------
+  // PRECIO Y MODALIDAD
+  // ---------------------------------------------------------
+
   Widget _seccionPrecio() {
     return _seccion(
-      numero: '02',
+      numero: '03',
       titulo: 'Precio y modalidad',
       descripcion: 'Define cómo quieres compartir tu objeto.',
       icono: Icons.handshake_outlined,
@@ -641,9 +1011,13 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
     );
   }
 
+  // ---------------------------------------------------------
+  // UBICACIÓN
+  // ---------------------------------------------------------
+
   Widget _seccionUbicacion() {
     return _seccion(
-      numero: '03',
+      numero: '04',
       titulo: 'Ubicación',
       descripcion: 'Mantén actualizada la zona donde se encuentra tu objeto.',
       icono: Icons.location_on_outlined,
@@ -696,7 +1070,8 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
           ayuda: 'Ej. Dolores Hidalgo',
         ),
         const Text(
-          'Por privacidad, solamente se guarda la colonia o zona y el municipio. No se muestran direcciones exactas.',
+          'Por privacidad, solamente se guarda la colonia o zona '
+          'y el municipio. No se muestran direcciones exactas.',
           style: TextStyle(
             color: DaleColores.grisMusgo,
             fontSize: 11,
@@ -707,6 +1082,10 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
       ],
     );
   }
+
+  // ---------------------------------------------------------
+  // COMPONENTES VISUALES
+  // ---------------------------------------------------------
 
   Widget _encabezado() {
     return Container(
@@ -746,7 +1125,8 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
                     ),
                     SizedBox(height: 7),
                     Text(
-                      'Mantén actualizada la información de tu publicación.',
+                      'Mantén actualizada la información '
+                      'de tu publicación.',
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 12,
@@ -1003,8 +1383,10 @@ class _EditarPublicacionScreenState extends State<EditarPublicacionScreen> {
 
   Widget _avisoModalidad() {
     final mensaje = _modalidad == 'Donar'
-        ? 'Tu objeto estará disponible sin costo para quien lo necesite.'
-        : 'Los detalles se acordarán directamente mediante el chat.';
+        ? 'Tu objeto estará disponible sin costo '
+              'para quien lo necesite.'
+        : 'Los detalles se acordarán directamente '
+              'mediante el chat.';
 
     return Container(
       padding: const EdgeInsets.all(15),

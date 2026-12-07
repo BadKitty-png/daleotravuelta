@@ -32,7 +32,10 @@ class LogoDaleVuelta extends StatelessWidget {
             height: size,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: color.withOpacity(0.35), width: 2),
+              border: Border.all(
+                color: color.withValues(alpha: 0.35),
+                width: 2,
+              ),
             ),
           ),
           Container(
@@ -40,7 +43,10 @@ class LogoDaleVuelta extends StatelessWidget {
             height: size * 0.72,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: color.withOpacity(0.65), width: 2),
+              border: Border.all(
+                color: color.withValues(alpha: 0.65),
+                width: 2,
+              ),
             ),
           ),
           Container(
@@ -48,7 +54,7 @@ class LogoDaleVuelta extends StatelessWidget {
             height: size * 0.46,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: color.withOpacity(0.16),
+              color: color.withValues(alpha: 0.16),
             ),
             child: Icon(Icons.eco_rounded, color: color, size: size * 0.30),
           ),
@@ -73,7 +79,7 @@ class DecoracionOrganica extends StatelessWidget {
             child: Icon(
               Icons.eco_outlined,
               size: 54,
-              color: Colors.white.withOpacity(0.13),
+              color: Colors.white.withValues(alpha: 0.13),
             ),
           ),
           Positioned(
@@ -82,7 +88,7 @@ class DecoracionOrganica extends StatelessWidget {
             child: Icon(
               Icons.autorenew_rounded,
               size: 38,
-              color: Colors.white.withOpacity(0.12),
+              color: Colors.white.withValues(alpha: 0.12),
             ),
           ),
           Positioned(
@@ -91,7 +97,7 @@ class DecoracionOrganica extends StatelessWidget {
             child: Icon(
               Icons.spa_outlined,
               size: 42,
-              color: Colors.white.withOpacity(0.12),
+              color: Colors.white.withValues(alpha: 0.12),
             ),
           ),
         ],

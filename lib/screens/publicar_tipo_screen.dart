@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../database/base_datos.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../widgets/estilo_app.dart';
 import 'publicar_datos_screen.dart';
 
@@ -26,20 +27,16 @@ class _PublicarTipoScreenState extends State<PublicarTipoScreen> {
     _cargarCategorias();
   }
 
-  // Obtener las categorías activas desde SQLite.
+  // Obtener las categorías activas desde Supabase.
   Future<void> _cargarCategorias() async {
     try {
-      final db = await BaseDatos.instance.database;
+      final resultado = await Supabase.instance.client
+          .from('categorias')
+          .select('nombre')
+          .eq('activa', true)
+          .order('nombre', ascending: true);
 
-      final resultado = await db.query(
-        'categorias',
-        columns: ['nombre'],
-        where: 'activa = ?',
-        whereArgs: [1],
-        orderBy: 'nombre COLLATE NOCASE ASC',
-      );
-
-      final categorias = resultado
+      final categorias = (resultado as List)
           .map((fila) => fila['nombre'].toString())
           .toList();
 

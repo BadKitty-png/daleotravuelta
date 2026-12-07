@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../database/base_datos.dart';
 import '../widgets/estilo_app.dart';
 
 class FiltrosScreen extends StatefulWidget {
@@ -13,6 +13,8 @@ class FiltrosScreen extends StatefulWidget {
 }
 
 class _FiltrosScreenState extends State<FiltrosScreen> {
+  final _supabase = Supabase.instance.client;
+
   List<String> _categoriasDisponibles = [];
 
   final Set<String> _categoriasSeleccionadas = {};
@@ -35,7 +37,6 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
     _cargarCategorias();
   }
 
-  // Recupera los filtros anteriores.
   void _restaurarFiltros() {
     final filtros = widget.filtrosActuales;
 
@@ -65,21 +66,17 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
     }
   }
 
-  // Carga las categorías activas desde SQLite.
   Future<void> _cargarCategorias() async {
     try {
-      final db = await BaseDatos.instance.database;
-
-      final resultado = await db.query(
-        'categorias',
-        columns: ['nombre'],
-        where: 'activa = ?',
-        whereArgs: [1],
-        orderBy: 'nombre COLLATE NOCASE ASC',
-      );
+      final resultado = await _supabase
+          .from('categorias')
+          .select('nombre')
+          .eq('activa', true)
+          .order('nombre');
 
       final categorias = resultado
           .map((fila) => fila['nombre'].toString())
+          .where((nombre) => nombre.trim().isNotEmpty)
           .toList();
 
       if (!mounted) return;
@@ -87,7 +84,6 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
       setState(() {
         _categoriasDisponibles = categorias;
 
-        // Quita las categorías que fueron desactivadas.
         _categoriasSeleccionadas.removeWhere(
           (categoria) => !categorias.contains(categoria),
         );
@@ -110,7 +106,6 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
     }
   }
 
-  // Construye los chips de selección.
   Widget _construirChips(List<String> opciones, Set<String> seleccionadas) {
     if (opciones.isEmpty) {
       return const Text(
@@ -128,7 +123,6 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
         return FilterChip(
           label: Text(opcion),
           selected: seleccionado,
-
           onSelected: (valor) {
             setState(() {
               if (valor) {
@@ -138,19 +132,15 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
               }
             });
           },
-
           selectedColor: DaleColores.verdeLima,
           checkmarkColor: DaleColores.verdeBosque,
           backgroundColor: DaleColores.blanco,
-
           side: BorderSide(
             color: seleccionado ? DaleColores.verdeBosque : DaleColores.borde,
           ),
-
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
-
           labelStyle: TextStyle(
             color: seleccionado ? DaleColores.verdeBosque : DaleColores.carbon,
             fontWeight: seleccionado ? FontWeight.w600 : FontWeight.normal,
@@ -160,7 +150,6 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
     );
   }
 
-  // Limpia los filtros.
   void _limpiarFiltros() {
     setState(() {
       _categoriasSeleccionadas.clear();
@@ -169,7 +158,6 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
     });
   }
 
-  // Devuelve los filtros a BuscarScreen.
   void _aplicarFiltros() {
     Navigator.pop(context, {
       'categorias': _categoriasSeleccionadas.toList(),
@@ -179,7 +167,6 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
     });
   }
 
-  // Encabezado de cada sección.
   Widget _tituloSeccion(String titulo, String descripcion) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -201,7 +188,6 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
     );
   }
 
-  // Contenedor visual para cada sección.
   Widget _tarjetaSeccion({required Widget child}) {
     return Container(
       width: double.infinity,
@@ -212,7 +198,7 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
         border: Border.all(color: DaleColores.borde),
         boxShadow: [
           BoxShadow(
-            color: DaleColores.carbon.withOpacity(0.04),
+            color: DaleColores.carbon.withValues(alpha: 0.04),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -226,12 +212,10 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: DaleColores.crema,
-
       appBar: AppBar(
         backgroundColor: DaleColores.crema,
         foregroundColor: DaleColores.carbon,
         elevation: 0,
-
         title: const Text(
           'Filtros',
           style: TextStyle(
@@ -239,7 +223,6 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
             color: DaleColores.carbon,
           ),
         ),
-
         actions: [
           TextButton(
             onPressed: _limpiarFiltros,
@@ -253,12 +236,10 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
           ),
         ],
       ),
-
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
           children: [
-            // CATEGORÍAS
             _tarjetaSeccion(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -268,7 +249,6 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
                     'Selecciona una o varias categorías.',
                   ),
                   const SizedBox(height: 18),
-
                   if (_cargandoCategorias)
                     const Center(
                       child: Padding(
@@ -291,10 +271,7 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
                 ],
               ),
             ),
-
             const SizedBox(height: 16),
-
-            // PRECIO
             _tarjetaSeccion(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -303,9 +280,7 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
                     'Rango de precio',
                     'Establece cuánto deseas gastar.',
                   ),
-
                   const SizedBox(height: 18),
-
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -313,7 +288,6 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
                       _precioTexto(_precio.end),
                     ],
                   ),
-
                   RangeSlider(
                     values: _precio,
                     min: 0,
@@ -321,12 +295,10 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
                     divisions: 200,
                     activeColor: DaleColores.verdeBosque,
                     inactiveColor: DaleColores.verdeLima,
-
                     labels: RangeLabels(
                       '\$${_precio.start.toStringAsFixed(0)}',
                       '\$${_precio.end.toStringAsFixed(0)}',
                     ),
-
                     onChanged: (valores) {
                       setState(() {
                         _precio = valores;
@@ -336,10 +308,7 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
                 ],
               ),
             ),
-
             const SizedBox(height: 16),
-
-            // ESTADO DEL PRODUCTO
             _tarjetaSeccion(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,29 +317,21 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
                     'Estado del producto',
                     'Selecciona el estado que estás buscando.',
                   ),
-
                   const SizedBox(height: 18),
-
                   _construirChips(_estadosDisponibles, _estadosSeleccionados),
                 ],
               ),
             ),
-
             const SizedBox(height: 26),
-
-            // BOTÓN APLICAR
             SizedBox(
               height: 54,
               child: FilledButton.icon(
                 onPressed: _cargandoCategorias ? null : _aplicarFiltros,
-
                 icon: const Icon(Icons.tune_rounded),
-
                 label: const Text(
                   'Aplicar filtros',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
-
                 style: FilledButton.styleFrom(
                   backgroundColor: DaleColores.verdeBosque,
                   foregroundColor: DaleColores.blanco,

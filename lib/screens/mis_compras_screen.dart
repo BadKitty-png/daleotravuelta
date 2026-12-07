@@ -1,8 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../database/base_datos.dart';
 import '../models/sesion.dart';
 import '../widgets/estilo_app.dart';
 import '../widgets/producto_card.dart';
@@ -16,6 +14,8 @@ class MisComprasScreen extends StatefulWidget {
 }
 
 class _MisComprasScreenState extends State<MisComprasScreen> {
+  final _supabase = Supabase.instance.client;
+
   bool _cargando = true;
   String? _error;
 
@@ -30,14 +30,13 @@ class _MisComprasScreenState extends State<MisComprasScreen> {
   Future<void> _cargarCompras() async {
     final usuarioId = Sesion.usuarioId;
 
-    if (usuarioId == null) {
+    if (usuarioId == null || usuarioId.isEmpty) {
       if (!mounted) return;
 
       setState(() {
         _cargando = false;
         _error = 'Debes iniciar sesión para consultar tus compras.';
       });
-
       return;
     }
 
@@ -49,51 +48,63 @@ class _MisComprasScreenState extends State<MisComprasScreen> {
     }
 
     try {
-      final db = await BaseDatos.instance.database;
+      final resultado = await _supabase
+          .from('publicaciones')
+          .select()
+          .eq('comprador_id', usuarioId)
+          .eq('estado_publicacion', 'vendida')
+          .order('fecha_creacion', ascending: false);
 
-      final compras = await db.rawQuery(
-        '''
-        SELECT
-          p.*,
-          vendedor.nombre AS vendedor_nombre,
-          vendedor.correo AS vendedor_correo,
-          vendedor.eco_puntos
-            AS vendedor_ecopuntos,
-          (
-            SELECT pi.ruta
-            FROM publicacion_imagenes pi
-            WHERE pi.publicacion_id = p.id
-            ORDER BY
-              pi.posicion ASC,
-              pi.id ASC
-            LIMIT 1
-          ) AS imagen_portada,
-          (
-            SELECT c.hojitas
-            FROM calificaciones c
-            WHERE c.publicacion_id = p.id
-            LIMIT 1
-          ) AS calificacion_hojitas,
-          (
-            SELECT c.comentario
-            FROM calificaciones c
-            WHERE c.publicacion_id = p.id
-            LIMIT 1
-          ) AS calificacion_comentario,
-          EXISTS (
-            SELECT 1
-            FROM calificaciones c
-            WHERE c.publicacion_id = p.id
-          ) AS tiene_calificacion
-        FROM publicaciones p
-        INNER JOIN usuarios vendedor
-          ON vendedor.id = p.usuario_id
-        WHERE p.comprador_id = ?
-          AND p.estado_publicacion = 'vendida'
-        ORDER BY p.fecha_creacion DESC
-        ''',
-        [usuarioId],
-      );
+      final compras = <Map<String, dynamic>>[];
+
+      for (final fila in resultado) {
+        final compra = Map<String, dynamic>.from(fila);
+
+        final vendedorId = compra['usuario_id']?.toString();
+
+        // Obtener datos del vendedor.
+        if (vendedorId != null && vendedorId.isNotEmpty) {
+          final perfil = await _supabase
+              .from('perfiles')
+              .select('nombre, municipio, eco_puntos')
+              .eq('id', vendedorId)
+              .maybeSingle();
+
+          if (perfil != null) {
+            compra['vendedor_nombre'] = perfil['nombre'];
+            compra['vendedor_municipio'] = perfil['municipio'];
+            compra['vendedor_ecopuntos'] = perfil['eco_puntos'];
+          }
+        }
+
+        // Obtener imágenes de la publicación.
+        final imagenes = await _supabase
+            .from('publicacion_imagenes')
+            .select('ruta, posicion')
+            .eq('publicacion_id', compra['id'])
+            .order('posicion');
+
+        if (imagenes.isNotEmpty) {
+          final ruta = imagenes.first['ruta']?.toString();
+
+          if (ruta != null && ruta.isNotEmpty) {
+            compra['imagen_portada'] = _obtenerUrlImagen(ruta);
+          }
+        }
+
+        // Obtener calificación de la compra.
+        final calificacion = await _supabase
+            .from('calificaciones')
+            .select('hojitas, comentario')
+            .eq('publicacion_id', compra['id'])
+            .maybeSingle();
+
+        compra['tiene_calificacion'] = calificacion != null;
+        compra['calificacion_hojitas'] = calificacion?['hojitas'];
+        compra['calificacion_comentario'] = calificacion?['comentario'];
+
+        compras.add(compra);
+      }
 
       if (!mounted) return;
 
@@ -108,7 +119,17 @@ class _MisComprasScreenState extends State<MisComprasScreen> {
         _cargando = false;
         _error = error.toString().replaceFirst('Exception: ', '');
       });
+
+      debugPrint('Error al cargar compras de Supabase: $error');
     }
+  }
+
+  String _obtenerUrlImagen(String ruta) {
+    if (ruta.startsWith('http://') || ruta.startsWith('https://')) {
+      return ruta;
+    }
+
+    return _supabase.storage.from('publicaciones').getPublicUrl(ruta);
   }
 
   Future<void> _abrirDetalle(Map<String, dynamic> compra) async {
@@ -120,7 +141,6 @@ class _MisComprasScreenState extends State<MisComprasScreen> {
       ),
     );
 
-    // Actualizar para saber si ya se calificó.
     await _cargarCompras();
   }
 
@@ -141,23 +161,19 @@ class _MisComprasScreenState extends State<MisComprasScreen> {
   }
 
   Widget _imagenCompra(Map<String, dynamic> compra) {
-    final ruta = compra['imagen_portada']?.toString().trim();
+    final ruta = compra['imagen_portada']?.toString();
 
     if (ruta != null && ruta.isNotEmpty) {
-      final archivo = File(ruta);
-
-      if (archivo.existsSync()) {
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(15),
-          child: Image.file(
-            archivo,
-            width: 88,
-            height: 98,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => _imagenProvisional(),
-          ),
-        );
-      }
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(15),
+        child: Image.network(
+          ruta,
+          width: 88,
+          height: 98,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _imagenProvisional(),
+        ),
+      );
     }
 
     return _imagenProvisional();
@@ -189,8 +205,8 @@ class _MisComprasScreenState extends State<MisComprasScreen> {
     final municipio = compra['municipio']?.toString() ?? '';
 
     final tieneCalificacion =
-        compra['tiene_calificacion'] == 1 ||
-        compra['tiene_calificacion'] == true;
+        compra['tiene_calificacion'] == true ||
+        compra['tiene_calificacion'] == 1;
 
     final hojitas = (compra['calificacion_hojitas'] as num?)?.toInt() ?? 0;
 

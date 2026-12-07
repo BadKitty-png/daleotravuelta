@@ -44,33 +44,45 @@ class _SplashScreenState extends State<SplashScreen>
     _verificarSesion();
   }
 
+  // VERIFICAR SESIÓN DE SUPABASE
   Future<void> _verificarSesion() async {
     try {
-      await Future.delayed(const Duration(seconds: 3));
+      await Future.delayed(const Duration(seconds: 2));
 
       final usuario = await UsuarioService.instance.obtenerSesion();
 
       if (!mounted) return;
 
       if (usuario != null) {
-        Sesion.usuarioId = (usuario['id'] as num).toInt();
-        Sesion.nombre = usuario['nombre'] as String;
-        Sesion.correo = usuario['correo'] as String;
-        Sesion.municipio = usuario['municipio'] as String;
+        Sesion.usuarioId = usuario['id']?.toString();
+        Sesion.nombre = usuario['nombre']?.toString() ?? '';
+        Sesion.correo = usuario['correo']?.toString() ?? '';
+        Sesion.municipio =
+            usuario['municipio']?.toString() ?? 'Dolores Hidalgo';
+
         Sesion.rol = RolUsuario.values.firstWhere(
-          (rol) => rol.name == usuario['rol'],
+          (rol) => rol.name == usuario['rol']?.toString(),
           orElse: () => RolUsuario.usuario,
         );
+
+        if (Sesion.usuarioId == null || Sesion.usuarioId!.isEmpty) {
+          throw Exception('No se pudo recuperar la sesión del usuario.');
+        }
 
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const DashboardRouter()),
         );
+
         return;
       }
 
       _irAlLogin();
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
+
+      // Si no existe una sesión válida, regresar al login.
+      Sesion.usuarioId = null;
+
       _irAlLogin();
     }
   }

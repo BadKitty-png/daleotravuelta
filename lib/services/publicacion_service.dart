@@ -35,43 +35,166 @@ class PublicacionService {
     double? longitud,
     String? referencia,
     bool ofreceComprobante = false,
+
+    // Fotografías que se conservarán.
+    List<String>? rutasImagenesExistentes,
+
+    // Fotografías nuevas seleccionadas desde el dispositivo.
+    List<String> rutasImagenesTemporales = const [],
   }) async {
     _validarUsuario(usuarioId);
+
+    if (titulo.trim().isEmpty) {
+      throw Exception('El título de la publicación es obligatorio.');
+    }
+
+    if (descripcion.trim().isEmpty) {
+      throw Exception('La descripción es obligatoria.');
+    }
+
+    if (municipio.trim().isEmpty) {
+      throw Exception('El municipio es obligatorio.');
+    }
 
     final comprobanteDisponible =
         _categoriaPermiteComprobante(categoria) && ofreceComprobante;
 
-    final resultado = await _supabase
+    // Comprobar que la publicación pertenece al usuario.
+    final publicacion = await _supabase
         .from('publicaciones')
-        .update({
-          'categoria': categoria.trim(),
-          'modalidad': modalidad.trim(),
-          'titulo': titulo.trim(),
-          'marca': _textoOpcional(marca),
-          'modelo': _textoOpcional(modelo),
-          'anio': anio,
-          'talla': _textoOpcional(talla),
-          'estado_producto': estadoProducto.trim(),
-          'descripcion': descripcion.trim(),
-          'numero_serie': _textoOpcional(numeroSerie),
-          'caracteristicas': _textoOpcional(caracteristicas),
-          'acepta_ofertas': aceptaOfertas,
-          'precio': precio,
-          'colonia': _textoOpcional(colonia),
-          'municipio': municipio.trim(),
-          'latitud': latitud,
-          'longitud': longitud,
-          'referencia': _textoOpcional(referencia),
-          'ofrece_comprobante': comprobanteDisponible,
-        })
+        .select('id')
         .eq('id', publicacionId)
         .eq('usuario_id', usuarioId)
-        .select('id');
+        .maybeSingle();
 
-    return resultado.length;
+    if (publicacion == null) {
+      throw Exception('La publicación no existe o no te pertenece.');
+    }
+
+    // Recuperar las fotografías actuales.
+
+    // Recuperar las fotografías actuales.
+    final imagenesActualesBd = await _supabase
+        .from('publicacion_imagenes')
+        .select('ruta')
+        .eq('publicacion_id', publicacionId)
+        .order('posicion', ascending: true);
+
+    final rutasActuales = imagenesActualesBd
+        .map((imagen) => imagen['ruta']?.toString() ?? '')
+        .where((ruta) => ruta.isNotEmpty)
+        .toList();
+
+    // Si no se envía una lista, se conservan todas las fotografías actuales.
+    final rutasConservar = rutasImagenesExistentes ?? rutasActuales;
+
+    // Verificar que las rutas pertenezcan a esta publicación.
+    if (rutasConservar.any((ruta) => !rutasActuales.contains(ruta))) {
+      throw Exception(
+        'Se recibió una fotografía que no pertenece a la publicación.',
+      );
+    }
+
+    final totalImagenes =
+        rutasConservar.length + rutasImagenesTemporales.length;
+
+    if (totalImagenes > 5) {
+      throw Exception('Solo puedes conservar un máximo de cinco fotografías.');
+    }
+
+    if (totalImagenes == 0) {
+      throw Exception(
+        'La publicación debe conservar por lo menos una fotografía.',
+      );
+    }
+
+    // Subir primero las fotografías nuevas.
+    final nuevasRutas = await ImagenService.instance.guardarImagenesPermanentes(
+      rutasImagenesTemporales,
+    );
+
+    final todasLasRutas = [...rutasConservar, ...nuevasRutas];
+
+    try {
+      // Actualizar los datos de la publicación.
+      final resultado = await _supabase
+          .from('publicaciones')
+          .update({
+            'categoria': categoria.trim(),
+            'modalidad': modalidad.trim(),
+            'titulo': titulo.trim(),
+            'marca': _textoOpcional(marca),
+            'modelo': _textoOpcional(modelo),
+            'anio': anio,
+            'talla': _textoOpcional(talla),
+            'estado_producto': estadoProducto.trim(),
+            'descripcion': descripcion.trim(),
+            'numero_serie': _textoOpcional(numeroSerie),
+            'caracteristicas': _textoOpcional(caracteristicas),
+            'acepta_ofertas': aceptaOfertas,
+            'precio': precio,
+            'colonia': _textoOpcional(colonia),
+            'municipio': municipio.trim(),
+            'latitud': latitud,
+            'longitud': longitud,
+            'referencia': _textoOpcional(referencia),
+            'ofrece_comprobante': comprobanteDisponible,
+          })
+          .eq('id', publicacionId)
+          .eq('usuario_id', usuarioId)
+          .select('id');
+
+      if (resultado.isEmpty) {
+        throw Exception('No se pudo actualizar la publicación.');
+      }
+
+      // Sincronizar los registros de fotografías.
+      if (rutasImagenesExistentes != null) {
+        await _supabase
+            .from('publicacion_imagenes')
+            .delete()
+            .eq('publicacion_id', publicacionId);
+
+        final registros = <Map<String, dynamic>>[];
+
+        for (var i = 0; i < todasLasRutas.length; i++) {
+          registros.add({
+            'publicacion_id': publicacionId,
+            'ruta': todasLasRutas[i],
+            'posicion': i,
+          });
+        }
+
+        await _supabase.from('publicacion_imagenes').insert(registros);
+
+        // Eliminar del Storage solamente las imágenes que se quitaron.
+        final rutasEliminadas = rutasActuales
+            .where((ruta) => !rutasConservar.contains(ruta))
+            .toList();
+
+        if (rutasEliminadas.isNotEmpty) {
+          try {
+            await ImagenService.instance.eliminarImagenes(rutasEliminadas);
+          } catch (_) {
+            // La actualización ya se realizó. Un error de limpieza
+            // no debe hacer creer al usuario que no se guardó.
+          }
+        }
+      }
+
+      return resultado.length;
+    } catch (error) {
+      // Si falla la actualización de las imágenes, quitamos las nuevas
+      // del Storage para evitar archivos huérfanos.
+      try {
+        await ImagenService.instance.eliminarImagenes(nuevasRutas);
+      } catch (_) {}
+
+      rethrow;
+    }
   }
 
-  // ---------------------------------------------------------
+  //---------------------------------------------------------
   // OBTENER PUBLICACIONES ACTIVAS
   // ---------------------------------------------------------
 

@@ -239,7 +239,7 @@ class DashboardOrganizacionScreen extends StatelessWidget {
         border: Border.all(color: DaleColores.borde),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.025),
+            color: Colors.black.withValues(alpha: 0.025),
             blurRadius: 7,
             offset: const Offset(0, 3),
           ),
@@ -248,7 +248,7 @@ class DashboardOrganizacionScreen extends StatelessWidget {
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         leading: CircleAvatar(
-          backgroundColor: DaleColores.verdeLima.withOpacity(0.4),
+          backgroundColor: DaleColores.verdeLima.withValues(alpha: 0.4),
           child: Icon(icono, color: DaleColores.verdeBosque),
         ),
         title: Text(

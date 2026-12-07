@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../database/base_datos.dart';
+import '../services/publicacion_service.dart';
 import '../widgets/estado_vacio.dart';
 import '../widgets/producto_card.dart';
 import '../widgets/estilo_app.dart';
 import 'filtros_screen.dart';
 
-/// Pantalla de búsqueda conectada a SQLite y filtros avanzados.
 class BuscarScreen extends StatefulWidget {
   const BuscarScreen({super.key});
 
@@ -15,15 +15,13 @@ class BuscarScreen extends StatefulWidget {
 }
 
 class _BuscarScreenState extends State<BuscarScreen> {
-  // Categorías obtenidas de la base de datos.
-  List<String> _categoriasDisponibles = [];
+  final _supabase = Supabase.instance.client;
 
-  // Búsqueda y categoría rápida.
+  List<String> _categoriasDisponibles = [];
+  List<Map<String, dynamic>> _productos = [];
+
   String _texto = '';
   String _categoria = 'Todo';
-
-  // Publicaciones.
-  List<Producto> _productos = [];
 
   bool _cargando = true;
   bool _cargandoCategorias = true;
@@ -31,7 +29,6 @@ class _BuscarScreenState extends State<BuscarScreen> {
   String? _error;
   String? _errorCategorias;
 
-  // Filtros avanzados.
   Map<String, dynamic> _filtrosAplicados = {
     'categorias': <String>[],
     'estados': <String>[],
@@ -45,18 +42,9 @@ class _BuscarScreenState extends State<BuscarScreen> {
     _actualizarDatos();
   }
 
-  // =====================================================
-  // ACTUALIZAR INFORMACIÓN
-  // =====================================================
-
   Future<void> _actualizarDatos() async {
-    await _cargarCategorias();
-    await _cargarProductos();
+    await Future.wait([_cargarCategorias(), _cargarProductos()]);
   }
-
-  // =====================================================
-  // CARGAR CATEGORÍAS DESDE SQLITE
-  // =====================================================
 
   Future<void> _cargarCategorias() async {
     if (mounted) {
@@ -67,15 +55,11 @@ class _BuscarScreenState extends State<BuscarScreen> {
     }
 
     try {
-      final db = await BaseDatos.instance.database;
-
-      final resultado = await db.query(
-        'categorias',
-        columns: ['nombre'],
-        where: 'activa = ?',
-        whereArgs: [1],
-        orderBy: 'nombre COLLATE NOCASE ASC',
-      );
+      final resultado = await _supabase
+          .from('categorias')
+          .select('nombre')
+          .eq('activa', true)
+          .order('nombre');
 
       final categorias = resultado
           .map((fila) => fila['nombre'].toString())
@@ -87,8 +71,6 @@ class _BuscarScreenState extends State<BuscarScreen> {
       setState(() {
         _categoriasDisponibles = categorias;
 
-        // Si la categoría seleccionada fue desactivada,
-        // regresar a Todo.
         if (_categoria != 'Todo' &&
             !_categoriasDisponibles.contains(_categoria)) {
           _categoria = 'Todo';
@@ -104,13 +86,9 @@ class _BuscarScreenState extends State<BuscarScreen> {
         _errorCategorias = 'No se pudieron cargar las categorías.';
       });
 
-      debugPrint('Error al cargar categorías: $e');
+      debugPrint('Error al cargar categorías de Supabase: $e');
     }
   }
-
-  // =====================================================
-  // CARGAR PUBLICACIONES Y APLICAR FILTROS EN SQLITE
-  // =====================================================
 
   Future<void> _cargarProductos() async {
     if (mounted) {
@@ -121,76 +99,12 @@ class _BuscarScreenState extends State<BuscarScreen> {
     }
 
     try {
-      final db = await BaseDatos.instance.database;
-
-      final List<String> condiciones = ['estado_publicacion = ?'];
-
-      final List<dynamic> argumentos = ['activa'];
-
-      // -------------------------------------------------
-      // FILTRO DE PRECIO
-      // -------------------------------------------------
-
-      final double precioMin =
-          (_filtrosAplicados['precioMin'] as num?)?.toDouble() ?? 0;
-
-      final double precioMax =
-          (_filtrosAplicados['precioMax'] as num?)?.toDouble() ?? 20000;
-
-      condiciones.add('precio >= ? AND precio <= ?');
-
-      argumentos.add(precioMin);
-      argumentos.add(precioMax);
-
-      // -------------------------------------------------
-      // FILTRO DE ESTADO DEL PRODUCTO
-      // -------------------------------------------------
-
-      final List<String> estados = List<String>.from(
-        _filtrosAplicados['estados'] ?? [],
-      );
-
-      if (estados.isNotEmpty) {
-        final marcadores = List.filled(estados.length, '?').join(', ');
-
-        condiciones.add('estado_producto IN ($marcadores)');
-        argumentos.addAll(estados);
-      }
-
-      // -------------------------------------------------
-      // FILTRO DE CATEGORÍAS AVANZADAS
-      // -------------------------------------------------
-
-      final List<String> categoriasFiltro = List<String>.from(
-        _filtrosAplicados['categorias'] ?? [],
-      );
-
-      if (categoriasFiltro.isNotEmpty) {
-        final marcadores = List.filled(categoriasFiltro.length, '?').join(', ');
-
-        // Todas las categorías se comparan por su nombre exacto.
-        // "Otros productos" también es una categoría normal.
-        condiciones.add('categoria IN ($marcadores)');
-        argumentos.addAll(categoriasFiltro);
-      }
-
-      // -------------------------------------------------
-      // CONSULTA A SQLITE
-      // -------------------------------------------------
-
-      final datos = await db.query(
-        'publicaciones',
-        where: condiciones.join(' AND '),
-        whereArgs: argumentos,
-        orderBy: 'fecha_creacion DESC',
-      );
-
-      final productos = datos.map((fila) => Producto.desdeMapa(fila)).toList();
+      final datos = await PublicacionService.instance.obtenerPublicaciones();
 
       if (!mounted) return;
 
       setState(() {
-        _productos = productos;
+        _productos = datos;
         _cargando = false;
         _error = null;
       });
@@ -206,10 +120,6 @@ class _BuscarScreenState extends State<BuscarScreen> {
     }
   }
 
-  // =====================================================
-  // ABRIR FILTROS AVANZADOS
-  // =====================================================
-
   Future<void> _abrirFiltros() async {
     final resultado = await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute(
@@ -222,13 +132,7 @@ class _BuscarScreenState extends State<BuscarScreen> {
     setState(() {
       _filtrosAplicados = resultado;
     });
-
-    await _cargarProductos();
   }
-
-  // =====================================================
-  // ESTADO DE LOS FILTROS
-  // =====================================================
 
   bool get _hayFiltrosActivos {
     final categorias = List<String>.from(_filtrosAplicados['categorias'] ?? []);
@@ -246,38 +150,65 @@ class _BuscarScreenState extends State<BuscarScreen> {
         precioMax < 20000;
   }
 
-  // =====================================================
-  // FILTRAR RESULTADOS EN PANTALLA
-  // =====================================================
-
   List<Producto> get _resultados {
-    return _productos.where((producto) {
-      final titulo = producto.titulo.toLowerCase();
-      final descripcion = producto.descripcion.toLowerCase();
+    final categoriasFiltro = List<String>.from(
+      _filtrosAplicados['categorias'] ?? [],
+    );
 
-      final categoriaProducto = producto.categoria.trim().toLowerCase();
+    final estadosFiltro = List<String>.from(_filtrosAplicados['estados'] ?? []);
 
-      final textoBusqueda = _texto.toLowerCase();
+    final precioMin = (_filtrosAplicados['precioMin'] as num?)?.toDouble() ?? 0;
 
-      // Búsqueda por título y descripción.
-      final okTexto =
+    final precioMax =
+        (_filtrosAplicados['precioMax'] as num?)?.toDouble() ?? 20000;
+
+    final textoBusqueda = _texto.toLowerCase();
+
+    final filtrados = _productos.where((producto) {
+      final titulo = (producto['titulo'] ?? '').toString().toLowerCase();
+      final descripcion = (producto['descripcion'] ?? '')
+          .toString()
+          .toLowerCase();
+
+      final categoria = (producto['categoria'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase();
+
+      final estado = (producto['estado_producto'] ?? '').toString().trim();
+
+      final estadoPublicacion = (producto['estado_publicacion'] ?? '')
+          .toString();
+
+      final precio = (producto['precio'] as num?)?.toDouble() ?? 0;
+
+      final coincideTexto =
           textoBusqueda.isEmpty ||
           titulo.contains(textoBusqueda) ||
           descripcion.contains(textoBusqueda);
 
-      // Categoría rápida: comparación exacta.
-      // No se utilizan categorías inventadas ni equivalencias.
-      final okCategoria =
-          _categoria == 'Todo' ||
-          categoriaProducto == _categoria.trim().toLowerCase();
+      final coincideCategoria =
+          _categoria == 'Todo' || categoria == _categoria.trim().toLowerCase();
 
-      return okTexto && okCategoria;
+      final coincideCategoriasFiltro =
+          categoriasFiltro.isEmpty ||
+          categoriasFiltro.any((c) => c.trim().toLowerCase() == categoria);
+
+      final coincideEstado =
+          estadosFiltro.isEmpty || estadosFiltro.contains(estado);
+
+      final coincidePrecio = precio >= precioMin && precio <= precioMax;
+
+      return estadoPublicacion == 'activa' &&
+          coincideTexto &&
+          coincideCategoria &&
+          coincideCategoriasFiltro &&
+          coincideEstado &&
+          coincidePrecio;
     }).toList();
-  }
 
-  // =====================================================
-  // CONSTRUIR CATEGORÍAS RÁPIDAS
-  // =====================================================
+    return filtrados.map(Producto.desdeMapa).toList();
+  }
 
   Widget _construirCategorias() {
     if (_cargandoCategorias) {
@@ -302,7 +233,6 @@ class _BuscarScreenState extends State<BuscarScreen> {
       );
     }
 
-    // Todo siempre está disponible.
     final categorias = ['Todo', ..._categoriasDisponibles];
 
     return SingleChildScrollView(
@@ -315,17 +245,14 @@ class _BuscarScreenState extends State<BuscarScreen> {
               child: ChoiceChip(
                 label: Text(categoria),
                 selected: _categoria == categoria,
-
                 onSelected: (_) {
                   setState(() {
                     _categoria = categoria;
                   });
                 },
-
                 selectedColor: DaleColores.verdeBosque,
                 backgroundColor: DaleColores.blanco,
                 checkmarkColor: DaleColores.blanco,
-
                 labelStyle: TextStyle(
                   color: _categoria == categoria
                       ? DaleColores.blanco
@@ -333,13 +260,11 @@ class _BuscarScreenState extends State<BuscarScreen> {
                   fontWeight: FontWeight.w600,
                   fontFamily: 'Roboto',
                 ),
-
                 side: BorderSide(
                   color: _categoria == categoria
                       ? DaleColores.verdeBosque
                       : DaleColores.borde,
                 ),
-
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -350,22 +275,16 @@ class _BuscarScreenState extends State<BuscarScreen> {
     );
   }
 
-  // =====================================================
-  // INTERFAZ
-  // =====================================================
-
   @override
   Widget build(BuildContext context) {
     final resultados = _resultados;
 
     return Scaffold(
       backgroundColor: DaleColores.crema,
-
       appBar: AppBar(
         backgroundColor: DaleColores.crema,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-
         title: const Text(
           'Buscar',
           style: TextStyle(
@@ -374,7 +293,6 @@ class _BuscarScreenState extends State<BuscarScreen> {
             fontFamily: 'Roboto',
           ),
         ),
-
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
@@ -382,7 +300,7 @@ class _BuscarScreenState extends State<BuscarScreen> {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: DaleColores.verdeLima.withOpacity(0.35),
+                color: DaleColores.verdeLima.withValues(alpha: 0.35),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
@@ -393,22 +311,15 @@ class _BuscarScreenState extends State<BuscarScreen> {
           ),
         ],
       ),
-
       body: RefreshIndicator(
         onRefresh: _actualizarDatos,
         color: DaleColores.verdeBosque,
-
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-
           children: [
-            // ===========================================
-            // ENCABEZADO VISUAL
-            // ===========================================
-
             Container(
               padding: const EdgeInsets.all(20),
-
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
                   colors: [DaleColores.verdeBosque, DaleColores.verdeClaro],
@@ -417,11 +328,9 @@ class _BuscarScreenState extends State<BuscarScreen> {
                 ),
                 borderRadius: BorderRadius.circular(22),
               ),
-
               child: Stack(
                 children: [
                   const Positioned.fill(child: DecoracionOrganica()),
-
                   Row(
                     children: [
                       const Expanded(
@@ -437,9 +346,7 @@ class _BuscarScreenState extends State<BuscarScreen> {
                                 fontFamily: 'Roboto',
                               ),
                             ),
-
                             SizedBox(height: 6),
-
                             Text(
                               'Dale una nueva vida a los objetos.',
                               style: TextStyle(
@@ -451,21 +358,14 @@ class _BuscarScreenState extends State<BuscarScreen> {
                           ],
                         ),
                       ),
-
                       const SizedBox(width: 10),
-
                       const LogoDaleVuelta(size: 66),
                     ],
                   ),
                 ],
               ),
             ),
-
             const SizedBox(height: 20),
-
-            // ===========================================
-            // BUSCADOR Y FILTROS
-            // ===========================================
             Row(
               children: [
                 Expanded(
@@ -475,40 +375,31 @@ class _BuscarScreenState extends State<BuscarScreen> {
                         _texto = valor.trim();
                       });
                     },
-
                     style: const TextStyle(
                       color: DaleColores.carbon,
                       fontFamily: 'Roboto',
                     ),
-
                     decoration: InputDecoration(
                       hintText: '¿Qué estás buscando?',
-
                       hintStyle: const TextStyle(
                         color: DaleColores.grisMusgo,
                         fontFamily: 'Roboto',
                       ),
-
                       prefixIcon: const Icon(
                         Icons.search_rounded,
                         color: DaleColores.verdeBosque,
                       ),
-
                       filled: true,
                       fillColor: DaleColores.blanco,
-
                       contentPadding: const EdgeInsets.symmetric(vertical: 16),
-
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(15),
                         borderSide: const BorderSide(color: DaleColores.borde),
                       ),
-
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(15),
                         borderSide: const BorderSide(color: DaleColores.borde),
                       ),
-
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(15),
                         borderSide: const BorderSide(
@@ -519,54 +410,45 @@ class _BuscarScreenState extends State<BuscarScreen> {
                     ),
                   ),
                 ),
-
                 const SizedBox(width: 10),
-
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
                     Container(
                       height: 54,
                       width: 54,
-
                       decoration: BoxDecoration(
                         color: DaleColores.verdeBosque,
                         borderRadius: BorderRadius.circular(15),
-
                         boxShadow: [
                           BoxShadow(
-                            color: DaleColores.verdeBosque.withOpacity(0.20),
+                            color: DaleColores.verdeBosque.withValues(
+                              alpha: 0.20,
+                            ),
                             blurRadius: 9,
                             offset: const Offset(0, 4),
                           ),
                         ],
                       ),
-
                       child: IconButton(
                         tooltip: 'Filtros',
-
                         icon: const Icon(
                           Icons.tune_rounded,
                           color: DaleColores.blanco,
                         ),
-
                         onPressed: _abrirFiltros,
                       ),
                     ),
-
                     if (_hayFiltrosActivos)
                       Positioned(
                         top: -4,
                         right: -4,
-
                         child: Container(
                           width: 13,
                           height: 13,
-
                           decoration: BoxDecoration(
                             color: DaleColores.verdeLima,
                             shape: BoxShape.circle,
-
                             border: Border.all(
                               color: DaleColores.crema,
                               width: 2,
@@ -578,12 +460,7 @@ class _BuscarScreenState extends State<BuscarScreen> {
                 ),
               ],
             ),
-
             const SizedBox(height: 22),
-
-            // ===========================================
-            // CATEGORÍAS DINÁMICAS
-            // ===========================================
             const Text(
               'Explora categorías',
               style: TextStyle(
@@ -593,19 +470,11 @@ class _BuscarScreenState extends State<BuscarScreen> {
                 fontFamily: 'Roboto',
               ),
             ),
-
             const SizedBox(height: 12),
-
             _construirCategorias(),
-
             const SizedBox(height: 20),
-
-            // ===========================================
-            // RESULTADOS
-            // ===========================================
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-
               children: [
                 const Text(
                   'Resultados',
@@ -616,7 +485,6 @@ class _BuscarScreenState extends State<BuscarScreen> {
                     fontFamily: 'Roboto',
                   ),
                 ),
-
                 Text(
                   '${resultados.length} encontrados',
                   style: const TextStyle(
@@ -627,9 +495,7 @@ class _BuscarScreenState extends State<BuscarScreen> {
                 ),
               ],
             ),
-
             const SizedBox(height: 10),
-
             if (_cargando)
               const Padding(
                 padding: EdgeInsets.all(30),

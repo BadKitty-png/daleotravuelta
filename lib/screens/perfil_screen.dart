@@ -10,6 +10,8 @@ import 'favoritos_screen.dart';
 import 'login_screen.dart';
 import 'mis_compras_screen.dart';
 
+import '../services/imagen_service.dart';
+
 class PerfilScreen extends StatefulWidget {
   const PerfilScreen({super.key});
 
@@ -243,19 +245,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              color: DaleColores.verdeLima.withValues(alpha: 0.30),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(
-              Icons.recycling_rounded,
-              color: DaleColores.verdeBosque,
-              size: 27,
-            ),
-          ),
+          _imagenPublicacion(publicacion),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1254,6 +1244,66 @@ class _PerfilScreenState extends State<PerfilScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _imagenPublicacion(Map<String, dynamic> publicacion) {
+    final imagenes = publicacion['imagenes'];
+
+    String? ruta;
+
+    if (imagenes is List && imagenes.isNotEmpty) {
+      ruta = imagenes.first?.toString();
+    }
+
+    ruta ??= publicacion['imagen_portada']?.toString();
+
+    if (ruta == null || ruta.isEmpty) {
+      return _iconoImagenVacio();
+    }
+
+    final url = ImagenService.instance.obtenerUrlPublica(ruta);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Image.network(
+        url,
+        width: 68,
+        height: 68,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => _iconoImagenVacio(),
+        loadingBuilder: (context, child, progreso) {
+          if (progreso == null) return child;
+
+          return Container(
+            width: 68,
+            height: 68,
+            color: DaleColores.verdeLima.withValues(alpha: 0.25),
+            child: const Center(
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: DaleColores.verdeBosque,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _iconoImagenVacio() {
+    return Container(
+      width: 68,
+      height: 68,
+      decoration: BoxDecoration(
+        color: DaleColores.verdeLima.withValues(alpha: 0.30),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: const Icon(
+        Icons.recycling_rounded,
+        color: DaleColores.verdeBosque,
+        size: 27,
       ),
     );
   }

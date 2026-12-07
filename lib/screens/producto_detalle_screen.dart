@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../models/sesion.dart';
 import '../services/chat_service.dart';
 import '../services/calificacion_service.dart';
 import '../services/publicacion_service.dart';
+import '../services/imagen_service.dart';
 import 'chat_detalle_screen.dart';
 import '../widgets/producto_card.dart';
 import '../widgets/estilo_app.dart';
@@ -500,7 +499,9 @@ class _DatosProductoDesplegablesState
   }
 
   Widget _dato(String etiqueta, String? valor) {
-    if (valor == null || valor.trim().isEmpty) return const SizedBox.shrink();
+    if (valor == null || valor.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
 
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -534,6 +535,10 @@ class _DatosProductoDesplegablesState
   }
 }
 
+// ---------------------------------------------------------
+// GALERÍA DEL PRODUCTO: IMÁGENES DESDE SUPABASE STORAGE
+// ---------------------------------------------------------
+
 class _GaleriaProducto extends StatefulWidget {
   final Producto producto;
   final IconData iconoProvisional;
@@ -558,20 +563,28 @@ class _GaleriaProductoState extends State<_GaleriaProducto> {
   }
 
   Future<List<String>> _obtenerImagenes() async {
+    final rutas = <String>[];
+
     if (widget.producto.id != null) {
-      final rutas = await PublicacionService.instance
+      final imagenes = await PublicacionService.instance
           .obtenerImagenesPublicacion(widget.producto.id!);
 
-      return rutas.where((ruta) => File(ruta).existsSync()).toList();
+      rutas.addAll(imagenes);
     }
 
-    final portada = widget.producto.imagenPortada?.trim();
+    if (rutas.isEmpty) {
+      final portada = widget.producto.imagenPortada?.trim();
 
-    if (portada != null && portada.isNotEmpty && File(portada).existsSync()) {
-      return [portada];
+      if (portada != null && portada.isNotEmpty) {
+        rutas.add(portada);
+      }
     }
 
-    return [];
+    return rutas.toSet().toList();
+  }
+
+  String _obtenerUrl(String ruta) {
+    return ImagenService.instance.obtenerUrlPublica(ruta);
   }
 
   @override
@@ -592,6 +605,10 @@ class _GaleriaProductoState extends State<_GaleriaProducto> {
               child: CircularProgressIndicator(color: DaleColores.verdeBosque),
             ),
           );
+        }
+
+        if (snapshot.hasError) {
+          return _construirImagenProvisional();
         }
 
         final imagenes = snapshot.data ?? [];
@@ -618,9 +635,21 @@ class _GaleriaProductoState extends State<_GaleriaProducto> {
                     setState(() => _paginaActual = pagina);
                   },
                   itemBuilder: (context, index) {
-                    return Image.file(
-                      File(imagenes[index]),
+                    final url = _obtenerUrl(imagenes[index]);
+
+                    return Image.network(
+                      url,
                       fit: BoxFit.cover,
+                      width: double.infinity,
+                      loadingBuilder: (context, child, progress) {
+                        if (progress == null) return child;
+
+                        return const Center(
+                          child: CircularProgressIndicator(
+                            color: DaleColores.verdeBosque,
+                          ),
+                        );
+                      },
                       errorBuilder: (_, _, _) => _contenidoProvisional(),
                     );
                   },
@@ -738,6 +767,10 @@ class _GaleriaProductoState extends State<_GaleriaProducto> {
   }
 }
 
+// ---------------------------------------------------------
+// CALIFICACIONES Y REPUTACIÓN DEL VENDEDOR
+// ---------------------------------------------------------
+
 class _PanelCalificacionProducto extends StatefulWidget {
   final int? publicacionId;
 
@@ -766,6 +799,7 @@ class _PanelCalificacionProductoState
 
   Future<void> _cargar() async {
     final id = widget.publicacionId;
+
     if (id == null) {
       if (mounted) setState(() => _cargando = false);
       return;
@@ -774,11 +808,11 @@ class _PanelCalificacionProductoState
     try {
       final publicacion = await PublicacionService.instance
           .obtenerPublicacionPorId(publicacionId: id);
+
       if (publicacion == null) {
         throw Exception('No se encontró la publicación.');
       }
 
-      // En Supabase, usuario_id es un UUID (String), no un entero.
       final vendedorId = publicacion['usuario_id']?.toString();
 
       final calificacion = await CalificacionService.instance

@@ -412,7 +412,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
             _etiqueta('Tu municipio'),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
-              value: _municipio,
+              initialValue: _municipio,
               isExpanded: true,
               style: estilo.copyWith(fontSize: 13, color: texto),
               icon: const Icon(Icons.keyboard_arrow_down_rounded, color: verde),

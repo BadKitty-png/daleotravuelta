@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../screens/producto_detalle_screen.dart';
+import '../services/imagen_service.dart';
 import 'boton_favorito.dart';
 import 'estilo_app.dart';
 
@@ -13,10 +14,7 @@ class Producto {
   final String precio;
   final String modalidad;
   final int? id;
-
-  // UUID del propietario en Supabase.
   final String? usuarioId;
-
   final String? imagenPortada;
   final String categoria;
   final String? marca;
@@ -53,7 +51,6 @@ class Producto {
     this.municipio = '',
   });
 
-  /// Convierte un registro de Supabase o SQLite en un objeto Producto.
   factory Producto.desdeMapa(Map<String, dynamic> mapa) {
     final modalidad = (mapa['modalidad'] ?? 'Vender').toString();
     final precioDato = mapa['precio'];
@@ -172,7 +169,12 @@ class _ProductoCardState extends State<ProductoCard> {
   Widget _construirImagen() {
     final ruta = producto.imagenPortada?.trim();
 
-    if (ruta != null && ruta.isNotEmpty) {
+    if (ruta == null || ruta.isEmpty) {
+      return _construirImagenProvisional();
+    }
+
+    // Si es una ruta local, se utiliza Image.file.
+    if (!ruta.startsWith('http://') && !ruta.startsWith('https://')) {
       final archivo = File(ruta);
 
       if (archivo.existsSync()) {
@@ -189,7 +191,40 @@ class _ProductoCardState extends State<ProductoCard> {
       }
     }
 
-    return _construirImagenProvisional();
+    // Las rutas de Supabase se convierten en URL pública.
+    final url = ImagenService.instance.obtenerUrlPublica(ruta);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Image.network(
+        url,
+        width: 94,
+        height: 100,
+        fit: BoxFit.cover,
+        loadingBuilder: (context, child, progress) {
+          if (progress == null) return child;
+
+          return Container(
+            width: 94,
+            height: 100,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: DaleColores.verdeLima.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: DaleColores.verdeBosque,
+              ),
+            ),
+          );
+        },
+        errorBuilder: (_, _, _) => _construirImagenProvisional(),
+      ),
+    );
   }
 
   Widget _construirImagenConFavorito() {

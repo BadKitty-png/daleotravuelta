@@ -136,10 +136,7 @@ class CalificacionService {
     final compradorId = resultado['comprador_id']?.toString();
     final vendedorId = resultado['vendedor_id']?.toString();
 
-    final ids = [
-      if (compradorId != null) compradorId,
-      if (vendedorId != null) vendedorId,
-    ];
+    final ids = [?compradorId, ?vendedorId];
 
     if (ids.isNotEmpty) {
       final perfiles = await _supabase

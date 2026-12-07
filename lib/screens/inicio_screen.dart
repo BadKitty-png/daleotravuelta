@@ -54,7 +54,7 @@ class _InicioScreenState extends State<InicioScreen> {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: DaleColores.verdeLima.withOpacity(0.35),
+                color: DaleColores.verdeLima.withValues(alpha: 0.35),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
@@ -77,7 +77,6 @@ class _InicioScreenState extends State<InicioScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
               children: [
-                // Banner principal
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -127,10 +126,7 @@ class _InicioScreenState extends State<InicioScreen> {
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 14),
-
-                // Botón para comenzar una publicación.
                 SizedBox(
                   width: double.infinity,
                   height: 54,
@@ -143,7 +139,6 @@ class _InicioScreenState extends State<InicioScreen> {
                       );
 
                       if (!mounted) return;
-
                       await _recargarPublicaciones();
                     },
                     icon: const Icon(
@@ -168,10 +163,7 @@ class _InicioScreenState extends State<InicioScreen> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 24),
-
-                // Sección de productos
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -190,7 +182,7 @@ class _InicioScreenState extends State<InicioScreen> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: DaleColores.verdeLima.withOpacity(0.30),
+                        color: DaleColores.verdeLima.withValues(alpha: 0.30),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: const Row(
@@ -215,9 +207,7 @@ class _InicioScreenState extends State<InicioScreen> {
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 5),
-
                 const Text(
                   'Objetos que buscan un nuevo hogar',
                   style: TextStyle(
@@ -226,10 +216,7 @@ class _InicioScreenState extends State<InicioScreen> {
                     fontFamily: 'Roboto',
                   ),
                 ),
-
                 const SizedBox(height: 14),
-
-                // Cargando publicaciones
                 if (snapshot.connectionState == ConnectionState.waiting)
                   const Padding(
                     padding: EdgeInsets.all(30),
@@ -239,7 +226,6 @@ class _InicioScreenState extends State<InicioScreen> {
                       ),
                     ),
                   )
-                // Error al consultar SQLite
                 else if (snapshot.hasError)
                   Padding(
                     padding: const EdgeInsets.all(20),
@@ -272,7 +258,6 @@ class _InicioScreenState extends State<InicioScreen> {
                       ],
                     ),
                   )
-                // No hay publicaciones
                 else if (publicaciones.isEmpty)
                   Container(
                     padding: const EdgeInsets.all(24),
@@ -312,7 +297,6 @@ class _InicioScreenState extends State<InicioScreen> {
                       ],
                     ),
                   )
-                // Mostrar publicaciones de SQLite
                 else
                   for (final registro in publicaciones)
                     ProductoCard(producto: Producto.desdeMapa(registro)),

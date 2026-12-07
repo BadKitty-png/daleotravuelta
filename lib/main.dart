@@ -12,10 +12,11 @@ const String supabasePublishableKey =
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Inicializar Supabase.
-  await Supabase.initialize(url: supabaseUrl, anonKey: supabasePublishableKey);
+  await Supabase.initialize(
+    url: supabaseUrl,
+    publishableKey: supabasePublishableKey,
+  );
 
-  // Comprobar la conexión con la base de datos.
   final supabase = Supabase.instance.client;
 
   try {
@@ -50,11 +51,9 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Dale la Vuelta',
-
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: AppColors.background,
-
         colorScheme: ColorScheme.fromSeed(
           seedColor: AppColors.primary,
           primary: AppColors.primary,
@@ -62,7 +61,6 @@ class MyApp extends StatelessWidget {
           surface: AppColors.surface,
           onSurface: AppColors.textPrimary,
         ),
-
         appBarTheme: const AppBarTheme(
           backgroundColor: AppColors.background,
           foregroundColor: AppColors.textPrimary,
@@ -74,7 +72,6 @@ class MyApp extends StatelessWidget {
             fontWeight: FontWeight.bold,
           ),
         ),
-
         textTheme: const TextTheme(
           headlineLarge: TextStyle(
             fontSize: 24,
@@ -100,7 +97,6 @@ class MyApp extends StatelessWidget {
           bodyMedium: TextStyle(fontSize: 14, color: AppColors.textSecondary),
           labelMedium: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
         ),
-
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: AppColors.surface,
@@ -121,7 +117,6 @@ class MyApp extends StatelessWidget {
             borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
           ),
         ),
-
         filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.primary,
@@ -136,7 +131,6 @@ class MyApp extends StatelessWidget {
             ),
           ),
         ),
-
         cardTheme: CardThemeData(
           color: AppColors.surface,
           elevation: 0,
@@ -146,7 +140,6 @@ class MyApp extends StatelessWidget {
           ),
         ),
       ),
-
       home: const SplashScreen(),
     );
   }

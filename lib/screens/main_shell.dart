@@ -37,7 +37,7 @@ class _MainShellState extends State<MainShell> {
       bottomNavigationBar: NavigationBarTheme(
         data: NavigationBarThemeData(
           backgroundColor: Colors.white,
-          indicatorColor: DaleColores.verdeLima.withOpacity(0.45),
+          indicatorColor: DaleColores.verdeLima.withValues(alpha: 0.45),
           height: 68,
           elevation: 8,
           labelTextStyle: WidgetStateProperty.resolveWith<TextStyle>((states) {
