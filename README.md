@@ -110,16 +110,10 @@ lib/
 ## Instalación y ejecución
 
 1. Entra en el repositorio:
-
-   ```bash
 https://github.com/Lluvia-18/dale-otra-vuelta-app
-   ```
 
 2. Baja hasta donde se vea:
-
-   ```bash
 DESCARGA APK PARA ANDROID
-   ```
 
 3. Pica el botón para instalar:
 
