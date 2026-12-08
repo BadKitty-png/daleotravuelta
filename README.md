@@ -109,41 +109,23 @@ lib/
 
 ## Instalación y ejecución
 
-1. Clona el repositorio:
+1. Entra en el repositorio:
 
    ```bash
-   git clone https://github.com/BadKitty-png/daleotravuelta.git
+https://github.com/Lluvia-18/dale-otra-vuelta-app
    ```
 
-2. Entra a la carpeta del proyecto:
+2. Baja hasta donde se vea:
 
    ```bash
-   cd daleotravuelta
+DESCARGA APK PARA ANDROID
    ```
 
-3. Instala las dependencias:
+3. Pica el botón para instalar:
 
-   ```bash
-   flutter pub get
-   ```
+4. Listo
 
-4. Verifica la instalación de Flutter:
-
-   ```bash
-   flutter doctor
-   ```
-
-5. Conecta un teléfono o inicia un emulador y comprueba que sea reconocido:
-
-   ```bash
-   flutter devices
-   ```
-
-6. Ejecuta la aplicación seleccionando el identificador mostrado por el comando anterior:
-
-   ```bash
-   flutter run -d ID_DEL_DISPOSITIVO
-   ```
+5. Al igual está el link de github-pages donde entras y puedes descargar el apk 
 
 ## Uso básico
 
